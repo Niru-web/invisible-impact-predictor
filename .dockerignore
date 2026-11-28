@@ -1,0 +1,6 @@
+**/__pycache__
+**/.pytest_cache
+backend/data
+backend/waqi_token.txt
+backend/tests
+*.zip

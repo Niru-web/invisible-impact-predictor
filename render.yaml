@@ -1,0 +1,10 @@
+# One-click deploy on Render (free plan): New → Blueprint → pick this repository.
+services:
+  - type: web
+    name: invisible-impact-predictor
+    runtime: docker
+    plan: free
+    healthCheckPath: /manifest.webmanifest
+    envVars:
+      - key: IIP_WAQI_TOKEN        # optional: measured station data (aqicn.org token)
+        sync: false

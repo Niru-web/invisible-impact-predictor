@@ -1,0 +1,99 @@
+const API = "";   // Empty = same origin (served by FastAPI). For separate dev: "http://localhost:8000"
+let USER = (() => { try { return localStorage.getItem("iip_user") || "default"; } catch { return "default"; } })();
+const DEFAULT_LOC = { name: "Salem, Tamil Nadu", lat: 11.6538, lon: 78.1554 };
+const FACTORS = {
+  uv:    { n: "Sun & UV",       c: "#D4940F" },
+  heat:  { n: "Heat & Humidity", c: "#C94B2F" },
+  air:   { n: "Air Quality",     c: "#4A8C5C" },
+};
+let loc = loadLoc(), score = null, profile = null;
+
+// ── UTILS ──────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
+}
+function setText(id, v) { $(id).textContent = v; }
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("on"), 3200);
+}
+function loadLoc() {
+  try { const s = JSON.parse(localStorage.getItem("iip_loc")); if (s && s.lat != null) return s; } catch {}
+  return { ...DEFAULT_LOC };
+}
+function saveLoc() { try { localStorage.setItem("iip_loc", JSON.stringify(loc)); } catch {} preloadArea(); }
+// Start downloading street details around you in the background, so the first route is fast.
+function preloadArea() { fetch(`${API}/api/preload?lat=${loc.lat}&lon=${loc.lon}`, { method: "POST" }).catch(() => {}); }
+function qs(extra = {}) {
+  const p = new URLSearchParams({ lat: loc.lat, lon: loc.lon, location: loc.name, user_id: USER, ...extra });
+  return "?" + p.toString();
+}
+async function req(ep, opts) {
+  const r = await fetch(API + ep, opts);
+  if (!r.ok) {
+    let msg = String(r.status);
+    try { msg = (await r.json()).detail || msg; } catch {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+const GET = ep => req(ep);
+const SEND = (method, ep, body) => req(ep, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+function setStatus(state) {
+  const p = $("api-pill");
+  p.textContent = { live: "● Live data", stale: "● Last known data", nodata: "● No live data", offline: "● Offline" }[state];
+  p.className = "api-pill" + (state === "live" ? " live" : "");
+  p.title = { stale: "The live source is unreachable — showing the last real data (up to 3 hours old)",
+    nodata: "Live weather/air data couldn't be fetched. Nothing estimated is shown." }[state] || "";
+}
+function rColor(risk) { return { Low:"#4A8C5C", Moderate:"#D4940F", High:"#F97316", Critical:"#C94B2F" }[risk] || "#888"; }
+function bClass(s) { return s < 30 ? "blow" : s < 55 ? "bmid" : "bhigh"; }
+function statusMsg(r) { return { Low:"You are safe", Moderate:"Stay aware", High:"Take precautions", Critical:"Limit time outdoors" }[r] || ""; }
+function uvLbl(v)    { return v >= 11 ? "Extreme" : v >= 8 ? "Very high" : v >= 6 ? "High" : v >= 3 ? "Moderate" : "Low"; }
+function heatLbl(v)  { return v >= 41 ? "Danger" : v >= 32 ? "Extreme caution" : v >= 27 ? "Caution" : "Comfortable"; }
+const refreshers = { predict: () => loadForecast(), map: () => loadMap(), profile: () => loadProfile() };
+
+// ── NAV ────────────────────────────────────────────────
+function go(id) {
+  document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + id));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.page === id));
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (refreshers[id]) refreshers[id]();
+}
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => go(t.dataset.page)));
+function activePage() { return document.querySelector(".page.active").id.replace("page-", ""); }
+
+// ── LOCATION ───────────────────────────────────────────
+function applyLoc(newLoc) {
+  loc = newLoc; saveLoc();
+  $("loc-name").textContent = loc.name;
+  $("loc-search").classList.remove("on"); $("loc-results").innerHTML = "";
+  loadDash();
+  if (lmap) youMarker.setLatLng([loc.lat, loc.lon]);
+  if (dest) planRoute();            // start moved → re-plan the journey
+  if (refreshers[activePage()]) refreshers[activePage()]();
+}
+function toggleSearch() { $("loc-search").classList.toggle("on"); $("loc-q").focus(); }
+async function searchCity() {
+  const q = $("loc-q").value.trim();
+  if (q.length < 2) return;
+  try {
+    const d = await GET("/api/geocode?q=" + encodeURIComponent(q));
+    const box = $("loc-results"); box.innerHTML = "";
+    if (!d.results.length) { box.innerHTML = "<div>No matches</div>"; return; }
+    d.results.forEach(r => {
+      const el = document.createElement("div");
+      el.textContent = r.name;
+      el.onclick = () => applyLoc(r);
+      box.appendChild(el);
+    });
+  } catch { toast("Location search unavailable"); }
+}
+function useMyLocation() {
+  if (!navigator.geolocation) return toast("Location not supported in this browser");
+  navigator.geolocation.getCurrentPosition(
+    p => applyLoc({ name: "My location", lat: +p.coords.latitude.toFixed(4), lon: +p.coords.longitude.toFixed(4) }),
+    () => toast("Location permission denied"),
+    { timeout: 10000, maximumAge: 600000 });
+}

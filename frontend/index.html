@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Invisible Impact Predictor</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="manifest" href="/manifest.webmanifest"/>
+<meta name="theme-color" content="#2D5A3D"/>
+<link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml"/>
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png"/>
+<script>try{if(localStorage.getItem("iip_theme")==="dark"||(!localStorage.getItem("iip_theme")&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark");}catch(e){}</script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700&family=Space+Grotesk:wght@300;400;500&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/static/css/app.css"/>
+</head>
+<body>
+<div class="app">
+
+  <div class="header">
+    <div class="header-top">
+      <div class="logo">🌿</div>
+      <div>
+        <div class="app-name">Invisible Impact Predictor</div>
+        <div class="tagline">Your personal environmental health GPS</div>
+      </div>
+    </div>
+    <div class="loc-bar">
+      <div class="loc-dot"></div>
+      <span class="loc-name" id="loc-name">Salem, Tamil Nadu</span>
+      <button class="loc-btn" onclick="useMyLocation()" title="Use my location">📍</button>
+      <button class="loc-btn" onclick="toggleSearch()" title="Change city">✎</button>
+      <button class="loc-btn theme-btn" id="theme-btn" onclick="toggleTheme()" title="Dark / light mode">🌙</button>
+      <span class="api-pill" id="api-pill">● Connecting...</span>
+    </div>
+    <div class="loc-search" id="loc-search">
+      <input id="loc-q" type="text" placeholder="Search a city…" onkeydown="if(event.key==='Enter')searchCity()"/>
+      <button class="loc-btn" onclick="searchCity()">Search</button>
+    </div>
+    <div class="loc-results" id="loc-results"></div>
+  </div>
+
+  <div class="nav">
+    <div class="tab active" data-page="dashboard"><span class="tab-icon">📊</span>Dashboard</div>
+    <div class="tab" data-page="predict"><span class="tab-icon">🔮</span>Predict</div>
+    <div class="tab" data-page="map"><span class="tab-icon">🗺️</span>Map</div>
+    <div class="tab" data-page="profile"><span class="tab-icon">👤</span>Profile</div>
+    <div class="tab" data-page="ai"><span class="tab-icon">🤖</span>AI Assist</div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div class="page active" id="page-dashboard">
+    <div class="wx" id="wx-card">
+      <div class="wx-top">
+        <div class="wx-ic" id="wx-ic">⏳</div>
+        <div class="wx-main"><div class="wx-temp" id="wx-temp">--°</div><div class="wx-cond" id="wx-cond">Loading live weather…</div></div>
+        <div class="wx-hl" id="wx-hl"></div>
+      </div>
+      <div class="wx-hours" id="wx-hours"></div>
+      <div class="wx-days" id="wx-days"></div>
+      <div class="wx-src" id="wx-src"></div>
+    </div>
+    <div class="gauge">
+      <button class="refresh" onclick="loadDash(true)">↻ Refresh</button>
+      <div class="gauge-lbl">Your Impact Score — Right Now</div>
+      <div class="gauge-num" id="g-num">--</div>
+      <div class="gauge-status">
+        <div class="sdot" id="g-dot" style="background:#888;"></div>
+        <span id="g-txt">Loading live data...</span>
+      </div>
+      <div class="gauge-track"><div class="gauge-fill" id="g-bar" style="width:0%;"></div></div>
+      <div class="gauge-driver" id="g-driver"></div>
+    </div>
+    <div class="mgrid" id="env-metrics">
+      <div class="mc skel" style="height:100px;"></div>
+      <div class="mc skel" style="height:100px;"></div>
+      <div class="mc skel" style="height:100px;"></div>
+      <div class="mc skel" style="height:100px;"></div>
+    </div>
+    <div class="stitle">Active Alerts</div>
+    <div id="alerts-box">
+      <div class="skel" style="height:68px;border-radius:12px;margin-bottom:9px;"></div>
+    </div>
+    <div class="stitle">📢 Live Near You</div>
+    <div class="card" id="live-near"><div class="muted">Loading reports…</div></div>
+    <div class="stitle">How are you feeling?</div>
+    <div class="card">
+      <div class="slider-row"><label>Fatigue <b id="fat-v">5</b></label>
+        <input type="range" id="fat" min="0" max="10" value="5" oninput="setText('fat-v',this.value)"/></div>
+      <div class="slider-row"><label>Mood <b id="mood-v">5</b></label>
+        <input type="range" id="mood" min="0" max="10" value="5" oninput="setText('mood-v',this.value)"/></div>
+      <input class="field" id="hr" type="number" min="30" max="220" placeholder="Heart rate (optional, bpm)"/>
+      <button class="btn" onclick="saveCheckin()">Save check-in</button>
+      <div class="muted" id="checkin-note" style="margin-top:8px;">Your check-in adjusts your score for the next 12 hours.</div>
+    </div>
+    <div class="stitle">Quick Actions</div>
+    <div class="agrid">
+      <button class="ab2" onclick="go('map')"><span class="ab2-icon">🗺️</span><span class="ab2-name">Impact Map</span><span class="ab2-desc">Plan a healthy route</span></button>
+      <button class="ab2" onclick="go('predict')"><span class="ab2-icon">🔮</span><span class="ab2-name">Next 12 Hours</span><span class="ab2-desc">Impact forecast</span></button>
+      <button class="ab2" onclick="askChip('How strong is the sun right now?')"><span class="ab2-icon">🌞</span><span class="ab2-name">Sun Shield</span><span class="ab2-desc">UV protection plan</span></button>
+      <button class="ab2" onclick="askChip('How to reduce heat fatigue right now?')"><span class="ab2-icon">🧘</span><span class="ab2-name">Beat the Heat</span><span class="ab2-desc">Heat stress tips</span></button>
+    </div>
+  </div>
+
+  <!-- PREDICT -->
+  <div class="page" id="page-predict">
+    <div class="stitle" style="margin-top:1rem;">Best Time to Go Out</div>
+    <div id="best-box"><div class="skel" style="height:64px;border-radius:12px;margin-bottom:1rem;"></div></div>
+    <div class="stitle">12-Hour Forecast</div>
+    <div class="tcard" id="forecast-box">
+      <div class="skel" style="height:28px;margin-bottom:8px;border-radius:6px;"></div>
+      <div class="skel" style="height:28px;margin-bottom:8px;border-radius:6px;"></div>
+    </div>
+    <div class="stitle">What's Driving Your Score</div>
+    <div class="card" id="stress-box">
+      <div class="skel" style="height:16px;margin-bottom:12px;border-radius:4px;"></div>
+    </div>
+    <div class="al info"><div class="al-icon">ℹ️</div><div><div class="al-title">How the score works</div>
+      <div class="al-desc">Each factor is scored 0–100, then combined using weights from your sensitivity profile. UV, heat and air quality come from live Open-Meteo data; noise and crowd are time-of-day estimates.</div></div></div>
+  </div>
+
+  <!-- LIVE IMPACT MAP -->
+  <div class="page" id="page-map">
+   <div class="map-main">
+    <div class="stitle" style="margin-top:1rem;">Plan a Journey</div>
+    <div class="card" style="padding:.8rem 1rem;">
+      <div style="display:flex;gap:6px;">
+        <input class="field" id="dest-q" type="text" placeholder="Where to? Search any place in the world" style="margin:0;" onkeydown="if(event.key==='Enter')searchPlace()"/>
+        <button class="btn" onclick="searchPlace()">Find</button>
+      </div>
+      <div class="dest-results" id="dest-results"></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
+        <div class="chips" style="margin:0;" id="mode-chips">
+          <div class="chip mchip on" data-mode="foot">🚶 Walk</div>
+          <div class="chip mchip" data-mode="bike">🚲 Cycle</div>
+          <div class="chip mchip" data-mode="car">🚗 Vehicle</div>
+        </div>
+        <select class="field" id="depart" style="margin:0;width:auto;flex:1;min-width:120px;" onchange="planRoute()" aria-label="Leave">
+          <option value="0">Leave now</option><option value="30">In 30 min</option><option value="60">In 1 hour</option>
+          <option value="120">In 2 hours</option><option value="180">In 3 hours</option>
+          <option value="360">In 6 hours</option><option value="720">In 12 hours</option>
+        </select>
+      </div>
+      <div class="fam-row" id="fam-row"><span class="tool-lbl">👪 Travelling with</span></div>
+      <div class="muted" id="dest-label" style="margin-top:6px;">No destination yet — search for a place above.</div>
+    </div>
+
+    <div class="pulse-bar">
+      <button class="btn ghost" id="rep-btn" onclick="toggleReport()">📢 Report a hazard / relief spot</button>
+      <button class="btn ghost" id="saved-btn" onclick="openSavedTrips()">💾 Saved trips</button>
+      <span class="muted" id="pulse-count"></span>
+    </div>
+    <div class="rep-kinds" id="rep-kinds" hidden></div>
+    <div class="rep-banner" id="rep-banner" hidden></div>
+
+    <div class="map-tools">
+      <div class="chips" id="metric-chips">
+        <span class="tool-lbl">Show</span>
+        <div class="chip mchip on" data-metric="safety">🛡️ Safety</div>
+        <div class="chip mchip" data-metric="pm25">🌫️ PM2.5</div>
+        <div class="chip mchip" data-metric="score">🎯 Impact</div>
+        <div class="chip mchip" data-metric="feels">🌡️ Feels like</div>
+        <div class="chip mchip" data-metric="rain">☔ Rain</div>
+        <div class="chip mchip" data-metric="uv">☀️ UV</div>
+        <div class="chip mchip" data-metric="wind">💨 Wind</div>
+      </div>
+      <div class="chips">
+        <span class="tool-lbl">Layers</span>
+        <div class="chip mchip on" data-tog="area">🌈 Surrounding heatmap</div>
+        <div class="chip mchip" data-tog="wx">🌦️ Weather stops</div>
+        <div class="chip mchip" data-tog="places">📍 Places</div>
+        <div class="chip mchip" data-tog="stations">📡 Stations</div>
+      </div>
+    </div>
+    <div class="saved-banner" id="saved-banner" hidden></div>
+    <div class="risk-bar" id="risk-bar" hidden></div>
+    <div id="lmap"></div>
+    <div class="map-legend" id="map-legend"></div>
+    <div class="muted" id="grid-note"></div>
+
+   </div>
+   <div class="map-side">
+    <div id="journey" hidden>
+      <div class="stitle" style="margin-top:1rem;">How Conditions Change Along the Way</div>
+      <div class="card" style="padding:.8rem 1rem;">
+        <div id="profile"></div>
+        <div class="jctl">
+          <button class="btn" id="play-btn" onclick="togglePlay()">▶ Play journey</button>
+          <input type="range" id="jslider" min="0" max="0" value="0" oninput="setCursor(+this.value, true)" aria-label="Position along route"/>
+        </div>
+        <div class="jctl2">
+          <button class="btn ghost" id="voice-btn" onclick="toggleVoice()">🔇 Voice guide off</button>
+          <select class="vlang" id="voice-lang" onchange="setVoiceLang(this.value)" aria-label="Voice language">
+            <option value="en">🗣️ English</option><option value="ta">🗣️ தமிழ்</option><option value="hi">🗣️ हिन्दी</option></select>
+          <button class="btn ghost" id="live-btn" onclick="toggleLive()">🧭 Start live guidance</button>
+        </div>
+        <div class="vcap" id="vcap" hidden></div>
+        <div class="muted" id="live-note"></div>
+        <div class="jinfo" id="jinfo"></div>
+      </div>
+    </div>
+
+    <div class="group-note" id="group-note" hidden></div>
+    <div id="time-machine"></div>
+    <div id="route-cards"></div>
+    <div class="muted" id="route-note" style="margin-bottom:1rem;"></div>
+   </div>
+  </div>
+
+  <!-- PROFILE -->
+  <div class="page" id="page-profile">
+    <div class="stitle" style="margin-top:1rem;">👤 Who's using the app</div>
+    <div class="card">
+      <div class="user-row"><select class="field" id="user-sel" onchange="switchUser(this.value)" aria-label="Profile"></select></div>
+      <div class="user-row"><input class="field" id="new-user" maxlength="40" placeholder="New person's name"/>
+        <button class="btn" onclick="addUser()">➕ Add</button></div>
+      <div class="muted">Each person gets their own sensitivity profile and Body Log.</div>
+    </div>
+    <div class="stitle">Today's Average Impact</div>
+    <div class="pring">
+      <div class="rw">
+        <svg style="transform:rotate(-90deg);" width="140" height="140" viewBox="0 0 140 140">
+          <circle cx="70" cy="70" r="58" fill="none" stroke="#E8F5ED" stroke-width="14"/>
+          <circle id="ring-arc" cx="70" cy="70" r="58" fill="none" stroke="#4A8C5C" stroke-width="14"
+            stroke-dasharray="364" stroke-dashoffset="364" stroke-linecap="round" style="transition:stroke-dashoffset 1.2s ease;"/>
+        </svg>
+        <div class="rl"><div class="rs" id="w-score">--</div><div class="rsub">avg score today</div></div>
+      </div>
+    </div>
+    <div class="stitle">Today's Exposure</div>
+    <div class="mgrid" id="p-stats">
+      <div class="mc skel" style="height:90px;"></div>
+      <div class="mc skel" style="height:90px;"></div>
+    </div>
+    <div class="stitle">📅 Body Log — trips you took</div>
+    <div class="card" id="body-log"><div class="muted">Loading…</div></div>
+    <div class="stitle">📊 How accurate is the forecast?</div>
+    <div class="card" id="acc-card"><div class="muted">Loading…</div></div>
+    <div class="stitle">📱 Open on your phone</div>
+    <div class="card" id="phone-card"><div class="muted">Loading…</div></div>
+    <div class="stitle">Your Sensitivity Profile</div>
+    <div class="card">
+      <input class="field" id="p-name" type="text" maxlength="60" placeholder="Your name (optional)"/>
+      <label class="muted" for="p-skin">Skin type (sets your sunburn threshold)</label>
+      <select class="field" id="p-skin" style="margin-top:4px;"></select>
+      <div id="sens-box"></div>
+      <div class="slider-row"><label>Resting heart rate <b id="rhr-v">70</b></label>
+        <input type="range" id="rhr" min="40" max="110" value="70" oninput="setText('rhr-v',this.value)"/></div>
+      <button class="btn" onclick="saveProfile()">Save profile</button>
+      <div class="muted" style="margin-top:8px;">Higher sensitivity gives that factor more weight in your score (0.5× to 1.5×).</div>
+    </div>
+  </div>
+
+  <!-- AI -->
+  <div class="page" id="page-ai">
+    <div class="stitle" style="margin-top:1rem;">AI Health Assistant</div>
+    <div class="chatbox" id="chatbox"></div>
+    <div class="chips">
+      <div class="chip" onclick="askChip('How long can I stay out today?')">⏳ Time left</div>
+      <div class="chip" onclick="askChip('How strong is the sun right now?')">☀️ Sun risk</div>
+      <div class="chip" onclick="askChip('Forecast for the next few hours')">🔮 Forecast</div>
+      <div class="chip" onclick="askChip('Best time to go outside today?')">🌿 Best time</div>
+      <div class="chip" onclick="askChip('How is the air quality?')">😷 Air</div>
+      <div class="chip" onclick="askChip('How to reduce heat fatigue right now?')">🧊 Beat heat</div>
+      <div class="chip" onclick="askChip('Show me the safest route right now')">🗺️ Safe route</div>
+    </div>
+    <div class="cinput-wrap">
+      <input class="cinput" id="ci" type="text" maxlength="500" placeholder="Ask about your environment..." onkeydown="if(event.key==='Enter')send()"/>
+      <button class="sbtn" onclick="send()">↑</button>
+    </div>
+  </div>
+
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/static/js/core.js"></script>
+<script src="/static/js/dashboard.js"></script>
+<script src="/static/js/map.js"></script>
+<script src="/static/js/features.js"></script>
+<script src="/static/js/profile.js"></script>
+<script src="/static/js/chat.js"></script>
+<script src="/static/js/extras.js"></script>
+<div class="rpt-bg" id="rpt" hidden></div>
+</body>
+</html>
