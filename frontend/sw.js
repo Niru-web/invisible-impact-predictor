@@ -3,9 +3,9 @@
 // Map tiles and the map library: cached as you browse, so saved trips still show a map offline.
 // Live data (/api) is never cached: stale health data would be misleading (saved trips are kept
 // by the page itself and are clearly labelled as not live).
-const CACHE = "iip-v3", TILES = "iip-tiles-v1", MAX_TILES = 1500;
+const CACHE = "iip-v4", TILES = "iip-tiles-v1", MAX_TILES = 1500;
 const SHELL = ["/", "/static/css/app.css", "/static/js/core.js", "/static/js/dashboard.js", "/static/js/map.js",
-  "/static/js/features.js", "/static/js/profile.js", "/static/js/chat.js", "/static/js/extras.js", "/static/js/travel.js", "/manifest.webmanifest",
+  "/static/js/features.js", "/static/js/profile.js", "/static/js/chat.js", "/static/js/extras.js", "/static/js/travel.js", "/static/js/hazards.js", "/manifest.webmanifest",
   "/static/icons/icon.svg", "/static/icons/icon-192.png"];
 const TILE_HOSTS = ["server.arcgisonline.com", "tile.openstreetmap.org"];
 const LIB_HOSTS = ["unpkg.com"];

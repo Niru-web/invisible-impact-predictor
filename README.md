@@ -130,6 +130,21 @@ with the live forecast for the time you reach each point.
   with the weather at each time.
 - **👪 Family mode, 🔊 voice guide** (English, Hindi, Tamil, with on-screen captions), **🧭 live GPS guidance**.
 
+## Rain radar 🌧️ and fires 🔥
+
+In **🗂️ Layers** on the map:
+- **🌧️ Rain radar (live):** real radar images from the last ~2 hours, animated ([RainViewer](https://www.rainviewer.com/api.html), no key).
+  Blank means no rain seen, or no radar covers the area.
+- **🔥 Fires (NASA satellite, 24 h):** hot spots seen by the VIIRS sensors on NOAA-20 / NOAA-21
+  ([NASA FIRMS](https://firms.modaps.eosdis.nasa.gov) public files, no key).
+
+Every road route is checked automatically. The analysis says whether any fire was seen within 10 km in the last
+24 hours, and whether it is **upwind** (the forecast wind blows from the fire toward the road, so smoke may drift over it).
+Smoke itself isn't measured, so fires never change the Safe / Caution / Avoid rating.
+
+For trains, the app compares conditions where you board and get off and marks the **🌿 Healthiest** and **⚡ Fastest**
+train. If the trains are about the same, it says so.
+
 ## Train 🚆 and Flight ✈️
 
 Pick **🚆 Train** or **✈️ Flight** above the search box (places more than 3,000 km away switch to Flight).
@@ -177,6 +192,8 @@ the app says so and shows no times. It never guesses. For India it links to NTES
 | GET `/api/impact-grid?lat=&lon=` | The same, around a point |
 | GET `/api/history?lat=&lon=&days=7..92` | Daily weather and PM2.5/AQI for past days (completed days only) |
 | GET `/api/stations?s=&w=&n=&e=` | Measured AQI at monitoring stations (needs `IIP_WAQI_TOKEN`) |
+| GET `/api/fires?s=&w=&n=&e=` | NASA satellite fire detections, last 24 h |
+| GET `/api/radar` | Live rain-radar frames (RainViewer) |
 | GET `/api/places?lat=&lon=` | OpenStreetMap places around a point (📍 Places layer) |
 | GET `/api/train?from_lat=&from_lon=&to_lat=&to_lon=&depart_in=` | Train connections + nearby stations + conditions |
 | GET `/api/flights?from_lat=&from_lon=&to_lat=&to_lon=&dep=&arr=` | Airports, real flights (with key), conditions |

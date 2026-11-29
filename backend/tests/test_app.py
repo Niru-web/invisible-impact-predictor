@@ -664,3 +664,42 @@ def test_places_layer_endpoint(client, monkeypatch):
     d = client.get("/api/places?lat=11.66&lon=78.14").json()
     assert d["status"] == "ready" and [p["name"] for p in d["places"]] == ["Anna Park"]
     assert d["places"][0]["icon"] == "🌳" and d["places"][0]["good"] is True
+
+
+# ─── fires & radar ───────────────────────────────────────
+import fires
+
+
+def test_fires_are_real_detections_in_box_only(client, monkeypatch):
+    now = datetime.now(timezone.utc)
+    csv_text = ("latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,confidence,version,bright_ti5,frp,daynight\n"
+                f"11.70,78.20,330,0.4,0.4,{now:%Y-%m-%d},{now:%H%M},N20,nominal,2.0NRT,290,12.5,D\n"
+                f"11.71,78.21,310,0.4,0.4,{now:%Y-%m-%d},{now:%H%M},N20,low,2.0NRT,290,3.0,D\n"      # low confidence: dropped
+                f"28.60,77.20,340,0.4,0.4,{now:%Y-%m-%d},{now:%H%M},N20,high,2.0NRT,290,40.0,D\n")   # outside the box
+    def dl(url, timeout=60):
+        if "J2_" in url:
+            raise OSError("one satellite file missing")          # the other file is still used
+        return csv_text
+    monkeypatch.setattr(fires, "_download", dl)
+    fires._fires.update(rows=None, fetched=0.0, files=[])
+    d = client.get("/api/fires?s=11.5&w=78&n=11.9&e=78.4").json()
+    assert d["count"] == 1 and "NOAA-21" not in d["source"]
+    assert d["count"] == 1 and d["fires"][0]["frp"] == 12.5 and d["fires"][0]["hours_ago"] < 1
+    assert "NASA FIRMS" in d["source"] and "never change" in d["note"]
+
+
+def test_fires_unavailable_says_so(client, monkeypatch):
+    def down(url, timeout=60): raise OSError("offline")
+    monkeypatch.setattr(fires, "_download", down)
+    fires._fires.update(rows=None, fetched=0.0, files=[])
+    r = client.get("/api/fires?s=11.5&w=78&n=11.9&e=78.4")
+    assert r.status_code == 503 and "No fires are shown" in r.json()["detail"]
+
+
+def test_radar_frames(client, monkeypatch):
+    import json
+    monkeypatch.setattr(fires, "_download", lambda url, timeout=60: json.dumps(
+        {"host": "https://tilecache.rainviewer.com", "radar": {"past": [{"time": 1, "path": "/v2/radar/a"}]}}))
+    fires._radar.update(data=None, fetched=0.0)
+    d = client.get("/api/radar").json()
+    assert d["host"].startswith("https://") and d["frames"][0]["path"] == "/v2/radar/a"

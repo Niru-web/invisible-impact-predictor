@@ -50,7 +50,7 @@ flowchart LR
 | Frontend | HTML, CSS, vanilla JavaScript, Leaflet 1.9 maps, PWA (service worker, offline cache) |
 | Backend | Python 3, FastAPI, Uvicorn |
 | Storage | SQLite |
-| Testing | pytest (48 automated tests) |
+| Testing | pytest (51 automated tests) |
 | Deployment | Docker, Render / Railway |
 
 ### Modules (backend)
@@ -61,6 +61,7 @@ flowchart LR
 | `geo.py` | Routes, alternative routes, per-section conditions, **safety analysis**, recommendation, area grid |
 | `osm.py` | Places along the route (OpenStreetMap) |
 | `validation.py` | Accuracy check: forecast vs measured station readings |
+| `fires.py` | NASA FIRMS satellite fires and RainViewer radar frames |
 | `travel.py` | Train (Transitous timetables, OSM stations) and flight (OurAirports, AviationStack) options |
 | `main.py` | REST API |
 | `db.py` | Database |
@@ -131,7 +132,7 @@ Reported: mean absolute error, bias, % same category, % within ±25 points.
 
 ## 7. Testing
 
-`cd backend && python -m pytest tests`: **48 automated tests**. Network calls are replaced with
+`cd backend && python -m pytest tests`: **51 automated tests**. Network calls are replaced with
 realistic Open-Meteo / OSRM-shaped responses. Main checks:
 - No simulated data when offline (HTTP 503 with a clear message).
 - Section ratings follow the official limits; missing data is "not assessed".
@@ -165,7 +166,6 @@ table, the history chart and the accuracy check.
 7. **No noise or crowd data:** no reliable public live feed exists, so these are not shown.
 
 ## 10. Future work
-- Satellite fire hotspots (NASA FIRMS) to detect smoke sources near a route.
 - Shade-aware walking routes from tree cover data.
 - Low-cost sensor networks (e.g. PurpleAir / OpenAQ) for street-level air quality.
 - Push alerts when conditions on a saved daily route change.

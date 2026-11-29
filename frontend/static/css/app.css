@@ -620,3 +620,12 @@ html.dark .saved-banner{background:#1d2638;border-color:#34466b;}
   .layers-btn{right:54px;padding:6px 8px;}
 }
 .fpin.sm{font-size:11px;border-width:1.5px;opacity:.92;}
+/* rain radar & fires */
+.radar-time{position:absolute;top:52px;left:8px;z-index:550;background:rgba(23,63,128,.88);color:#fff;font-size:11.5px;border-radius:8px;padding:3px 8px;pointer-events:none;}
+.fire-box{margin:8px 0 4px;font-size:12.5px;line-height:1.5;background:var(--sage-soft);border-radius:8px;padding:6px 9px;}
+.fire-box.f-near{background:#FFF4E5;}
+.fire-box.f-up{background:#FDECEA;border-left:3px solid #B3261E;}
+html.dark .fire-box.f-near{background:#3a3020;}html.dark .fire-box.f-up{background:#3a2420;}
+.titin .badge2{font-size:10.5px;border-radius:6px;padding:1px 6px;font-weight:700;}
+.badge2.h{background:#DDF3E4;color:#1E7A45;}.badge2.f{background:#E6ECF8;color:#1E3F7A;}
+.tbest{font-size:12px;margin-top:6px;background:var(--sage-soft);border-radius:8px;padding:6px 9px;line-height:1.45;}

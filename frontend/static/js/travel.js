@@ -73,13 +73,16 @@ function renderTrain() {
   let html = `<div class="card tcard">
     <div class="th"><b>🚆 Train to ${esc(dest.name.split(",")[0])}</b><span class="muted">${d.crow_km} km straight line</span></div>
     <div class="tnote ${d.timetable === "found" ? "" : "warn"}">${esc(d.note)}</div>`;
+  const pick = its.length ? bestTrains(its) : null;
+  if (pick && pick.text) html += `<div class="tbest">${pick.text}</div>`;
   if (its.length) {
     html += `<div class="tlist">${its.map((it, i) => {
       const trains = it.legs.filter(l => l.mode !== "WALK");
       return `<div class="titin ${i === transitSel ? "on" : ""}" data-it="${i}">
         <div class="ti-top"><b>${esc(it.first_station.at.time)} → ${esc(it.last_station.at.time)}</b>
           <span>${fmtMin(Math.round((Date.parse(it.last_station.at.iso) - Date.parse(it.first_station.at.iso)) / 60000))}</span>
-          <span class="muted">${it.transfers ? it.transfers + " change" + (it.transfers > 1 ? "s" : "") : "direct"}</span></div>
+          <span class="muted">${it.transfers ? it.transfers + " change" + (it.transfers > 1 ? "s" : "") : "direct"}</span>
+          ${pick.healthy === i ? `<span class="badge2 h">🌿 Healthiest</span>` : ""}${pick.fastest === i ? `<span class="badge2 f">⚡ Fastest</span>` : ""}</div>
         <div class="ti-sub">${trains.map(l => `<span class="tchip">${l.mode === "BUS" || l.mode === "COACH" ? "🚌" : "🚆"} ${esc(l.name || l.kind)}</span>`).join("")}
           <span class="muted">${esc(it.first_station.name || "")} → ${esc(it.last_station.name || "")} · ${esc(it.first_station.at.date)}</span></div>
         ${i === transitSel ? trainDetail(it) : ""}</div>`;
@@ -199,4 +202,34 @@ function fitTo(pts) {
   const b = L.latLngBounds(pts);
   lmap.fitBounds(b.pad(0.1));
   setTimeout(() => { lmap.invalidateSize(); lmap.fitBounds(b.pad(0.1)); }, 120);
+}
+
+// Which train is healthiest? Compare the conditions where you board and get off (the parts of a train
+// trip spent outdoors) with the same official limits: worst rating first, then PM2.5. A difference only
+// counts if it is meaningful (a different rating, or ≥ 10 µg/m³ PM2.5 over both stops).
+const LVN = { safe: 0, caution: 1, avoid: 2 };
+function trainScore(it) {
+  const c = [it.conditions.board, it.conditions.alight];
+  if (c.some(x => !x || !x.available)) return null;
+  const pm = c.map(x => x.values.pm25);
+  return { lvl: Math.max(...c.map(x => LVN[x.level])), pm: pm.every(v => v != null) ? pm[0] + pm[1] : null, c };
+}
+function bestTrains(its) {
+  const dur = it => Date.parse(it.last_station.at.iso) - Date.parse(it.first_station.at.iso);
+  const fastest = its.reduce((b, it, i) => dur(it) < dur(its[b]) ? i : b, 0);
+  const sc = its.map(trainScore), ok = sc.map((x, i) => x ? i : -1).filter(i => i >= 0);
+  if (ok.length < 2) return { fastest, healthy: null, text: ok.length ? "" : "Conditions at the stations couldn't be checked for these times, so no train is called healthiest." };
+  const lvlMin = Math.min(...ok.map(i => sc[i].lvl));
+  let cand = ok.filter(i => sc[i].lvl === lvlMin);
+  const pms = cand.map(i => sc[i].pm).filter(v => v != null);
+  if (pms.length) { const m = Math.min(...pms); cand = cand.filter(i => sc[i].pm != null && sc[i].pm - m < 10); }
+  const allSame = cand.length === ok.length;
+  if (allSame) return { fastest, healthy: null, text: "🌿 Conditions at the stations are about the same for all these trains, so pick the time that suits you (⚡ = fastest)." };
+  const h = cand.includes(fastest) ? fastest : cand.reduce((b, i) => dur(its[i]) < dur(its[b]) ? i : b, cand[0]);
+  const x = sc[h], worst = ok.filter(i => i !== h).reduce((b, i) => (sc[i].lvl > sc[b].lvl || (sc[i].lvl === sc[b].lvl && (sc[i].pm ?? 0) > (sc[b].pm ?? 0))) ? i : b, ok.find(i => i !== h));
+  const name = it => `${it.first_station.at.time} train`;
+  const lvlTxt = n => ["Safe", "Caution", "Avoid"][n];
+  const why = x.lvl < sc[worst].lvl ? `${lvlTxt(x.lvl)} at both stations, while the ${name(its[worst])} is rated ${lvlTxt(sc[worst].lvl)}`
+    : `cleaner air at the stations (PM2.5 ${Math.round(x.c[0].values.pm25)} and ${Math.round(x.c[1].values.pm25)} µg/m³ vs ${Math.round(sc[worst].c[0].values.pm25)} and ${Math.round(sc[worst].c[1].values.pm25)} for the ${name(its[worst])})`;
+  return { fastest, healthy: h, text: `🌿 <b>Healthiest: the ${esc(name(its[h]))}</b>: ${why}.${h === fastest ? " It's also the fastest." : ""}` };
 }

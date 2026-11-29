@@ -26,7 +26,7 @@ const METRICS = {
     steps: [[12, "#9CC9AC", "Calm"], [29, "#4F9A6B", "Breeze"], [50, "#E3A21A", "Strong"], [1e9, "#C94B2F", "Gale"]] },
 };
 let metric = "safety", areaMeta = null, wxLayer = null, stationLayer = null, stationNote = "", stationInfo = null;
-const layerOn = { area: true, wx: false, stations: false, places: false };
+const layerOn = { area: true, wx: false, stations: false, places: false, radar: false, fires: false };
 // Before a route exists the surrounding PM2.5 heatmap gives context; once a route is planned the map
 // focuses on the route itself (the heatmap can be switched back on).
 const heatMetric = () => metric === "safety" ? "pm25" : metric;
@@ -245,6 +245,8 @@ function setLayer(k, on) {
   if (k === "places") { drawRoutes(false); loadPlaces(); }
   if (k === "wx") drawWeatherStops();
   if (k === "stations") { stationLayer[on ? "addTo" : "remove"](lmap); layerStatus("stations"); if (on && !stationInfo) loadStations(lmap.getBounds()); }
+  if (k === "radar") toggleRadar(on);
+  if (k === "fires") loadFires();
 }
 function layerStatus(k, txt) {
   const el = document.querySelector(`[data-st="${k}"]`);
@@ -527,6 +529,7 @@ function drawRoutes(fit) {
   drawLegend();
   drawWeatherStops();
   if (layerOn.places) loadPlaces();
+  if (layerOn.fires && typeof loadFires === "function") loadFires();
   renderProfile(sel, sc);
   renderVerdictBar(sel);
   renderCards(sel);
@@ -722,6 +725,7 @@ function renderCards(sel) {
         <span style="color:${LEVELS.high.c};">■</span> Avoid ${sf.km.avoid} km (${sf.share.avoid}%)</div>
       <div class="why-h">Why</div>
       <ul class="why">${sf.reasons.map(x => `<li class="w-${x.level}">${SAFE_IC[x.level]} ${esc(x.text)}</li>`).join("")}</ul>
+      <div id="fire-box" class="fire-box"></div>
       <div class="why-h">Section by section</div>
       <div class="secs">${sel.sections.map(x => `<div class="sec" data-sec="${x.i0}">
         <span class="sec-l" style="background:${LEVELS[SAFE_LVL[x.level]].c};">${LEVELS[SAFE_LVL[x.level]].n}</span>
@@ -772,6 +776,7 @@ function renderCards(sel) {
   });
   const rp = box.querySelector("[data-report]");
   if (rp) rp.onclick = () => openPlacesReport(sel);
+  if (typeof routeFires === "function") routeFires(sel);
 }
 
 // ── DATA SOURCES & ACCURACY ─────────────────────────────

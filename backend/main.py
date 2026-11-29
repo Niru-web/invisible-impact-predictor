@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 import assistant
 import env_data
+import fires
 import db
 import geo
 import osm
@@ -351,6 +352,8 @@ def api_lan(port: int = Query(8000, ge=1, le=65535)):
 # ─── ACCURACY CHECK (forecast vs measured) ──────────────
 if "pytest" not in sys.modules and not os.environ.get("IIP_NO_LOGGER"):
     validation.start(lambda: waqi_token(), (env_data.DEFAULT_LOCATION["lat"], env_data.DEFAULT_LOCATION["lon"]))
+    import threading
+    threading.Thread(target=fires._load, daemon=True).start()   # warm the NASA fire cache
 
 
 @app.get("/api/validation")
@@ -398,6 +401,24 @@ def api_places(lat: float = Query(..., ge=-90, le=90), lon: float = Query(..., g
             "note": {"ready": "Places from OpenStreetMap (context only, never changes the numbers).",
                      "loading": "Downloading places from OpenStreetMap (first time in an area can take 1–2 minutes)…",
                      "error": "The OpenStreetMap server is busy, so places couldn't be loaded. Try again in a minute."}[status]}
+
+
+@app.get("/api/fires")
+def api_fires(s: float, w: float, n: float, e: float):
+    """Active fires seen by NASA satellites in the last 24 hours (context only)."""
+    try:
+        return fires.fires_in_box(s, w, n, e)
+    except Exception:
+        raise HTTPException(status_code=503, detail="NASA fire data couldn't be reached right now. No fires are shown.")
+
+
+@app.get("/api/radar")
+def api_radar():
+    """Recent rain-radar frames (RainViewer)."""
+    try:
+        return fires.radar_frames()
+    except Exception:
+        raise HTTPException(status_code=503, detail="Rain radar unavailable right now.")
 
 
 @app.get("/api/train")
