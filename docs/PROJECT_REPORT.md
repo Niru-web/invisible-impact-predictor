@@ -40,6 +40,8 @@ flowchart LR
   BE --> OSRM[(OSRM<br/>road routing)]
   BE --> OSM[(OpenStreetMap<br/>Overpass + Nominatim)]
   BE --> WAQI[(aqicn.org<br/>monitoring stations)]
+  BE --> TR[(Transitous<br/>train timetables)]
+  BE --> AP[(OurAirports +<br/>AviationStack)]
   BE --> DB[(SQLite<br/>profiles, reports,<br/>trips, accuracy log)]
 ```
 
@@ -48,7 +50,7 @@ flowchart LR
 | Frontend | HTML, CSS, vanilla JavaScript, Leaflet 1.9 maps, PWA (service worker, offline cache) |
 | Backend | Python 3, FastAPI, Uvicorn |
 | Storage | SQLite |
-| Testing | pytest (42 automated tests) |
+| Testing | pytest (48 automated tests) |
 | Deployment | Docker, Render / Railway |
 
 ### Modules (backend)
@@ -59,6 +61,7 @@ flowchart LR
 | `geo.py` | Routes, alternative routes, per-section conditions, **safety analysis**, recommendation, area grid |
 | `osm.py` | Places along the route (OpenStreetMap) |
 | `validation.py` | Accuracy check: forecast vs measured station readings |
+| `travel.py` | Train (Transitous timetables, OSM stations) and flight (OurAirports, AviationStack) options |
 | `main.py` | REST API |
 | `db.py` | Database |
 
@@ -128,7 +131,7 @@ Reported: mean absolute error, bias, % same category, % within ±25 points.
 
 ## 7. Testing
 
-`cd backend && python -m pytest tests`: **42 automated tests**. Network calls are replaced with
+`cd backend && python -m pytest tests`: **48 automated tests**. Network calls are replaced with
 realistic Open-Meteo / OSRM-shaped responses. Main checks:
 - No simulated data when offline (HTTP 503 with a clear message).
 - Section ratings follow the official limits; missing data is "not assessed".

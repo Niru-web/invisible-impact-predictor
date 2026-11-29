@@ -6,7 +6,7 @@ COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend backend
 COPY frontend frontend
-RUN rm -f backend/waqi_token.txt && mkdir -p /data
+RUN rm -f backend/waqi_token.txt backend/aviationstack_key.txt && mkdir -p /data
 WORKDIR /app/backend
 EXPOSE 8000
 # Hosting services set $PORT; locally it defaults to 8000.

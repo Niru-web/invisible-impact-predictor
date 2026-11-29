@@ -278,6 +278,20 @@ def preload_area(lat: float, lon: float) -> str:
     return "loading"
 
 
+def features_near(lat: float, lon: float) -> tuple[list[dict], str]:
+    """Places in the 3×3 tiles (~30 km) around a point, for the map's Places layer.
+    Status: 'ready', 'loading' (some tiles still downloading) or 'error'."""
+    c = tile_of(lat, lon)
+    tiles = [(round(c[0] + dy * TILE, 1), round(c[1] + dx * TILE, 1)) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
+    status = preload_area(lat, lon)
+    with _lock:
+        feats = [f for t in tiles for f in _mem.get(t, [])]
+        states = [_status.get(t) for t in tiles]
+    if status == "loading" and "loading" not in states and c not in _preloading:
+        status = "error" if "error" in states else status
+    return feats, status
+
+
 def features_for_bbox(s, w, n, e) -> tuple[list[dict], str]:
     """All cached features in the tiles covering the bbox + overall status."""
     tiles = {tile_of(la, lo)

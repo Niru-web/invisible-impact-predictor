@@ -25,20 +25,20 @@ WX = {"temp": 36.0, "rh": 40, "feels": 39.0, "uv": 9.0, "wind": 10.0, "wdir": 90
       "code": 1, "pm25": 60.0, "pm10": 90.0}
 
 
-def _hours():
-    now = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(seconds=OFFSET)
+def _hours(off=OFFSET):
+    now = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(seconds=off)
     start = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=1)
     return [(start + timedelta(hours=i)).strftime("%Y-%m-%dT%H:00") for i in range(24 * 4)]
 
 
-def _one(lat, kind, wx, pm_by_lat):
-    t = _hours()
+def _one(lat, kind, wx, pm_by_lat, off=OFFSET):
+    t = _hours(off)
     if kind == "air":
         pm = wx["pm25"] + (lat - 11.6) * 100 if pm_by_lat else wx["pm25"]
-        return {"utc_offset_seconds": OFFSET, "hourly": {"time": t, "pm2_5": [pm] * len(t), "pm10": [wx["pm10"]] * len(t)},
+        return {"utc_offset_seconds": off, "hourly": {"time": t, "pm2_5": [pm] * len(t), "pm10": [wx["pm10"]] * len(t)},
                 "current": {"pm2_5": pm, "pm10": wx["pm10"]}}
     n = len(t)
-    return {"utc_offset_seconds": OFFSET,
+    return {"utc_offset_seconds": off,
             "hourly": {"time": t, "temperature_2m": [wx["temp"]] * n, "relative_humidity_2m": [wx["rh"]] * n,
                        "apparent_temperature": [wx["feels"]] * n, "uv_index": [wx["uv"]] * n,
                        "wind_speed_10m": [wx["wind"]] * n, "wind_direction_10m": [wx["wdir"]] * n,
@@ -63,7 +63,8 @@ def fake_get_json(wx=None, pm_by_lat=False):
     def get(url, params, timeout=None):
         kind = "air" if "air-quality" in url else "wx"
         lats = [float(x) for x in str(params["latitude"]).split(",")]
-        res = [_one(la, kind, wx, pm_by_lat) for la in lats]
+        off = 0 if params.get("timezone") == "GMT" else OFFSET          # like the real API
+        res = [_one(la, kind, wx, pm_by_lat, off) for la in lats]
         return res if "," in str(params["latitude"]) else res[0]
     return get
 
@@ -563,3 +564,103 @@ def test_validation_samples_and_reports(client, monkeypatch):
     assert client.post("/api/validation/sample?lat=1&lon=2").json()["ok"] is False
     monkeypatch.setattr(main, "waqi_token", lambda: "")
     assert client.post("/api/validation/sample?lat=1&lon=2").status_code == 400
+
+
+# ─── train & flight ──────────────────────────────────────
+import travel
+
+
+def _enc(coords, precision=7):
+    """Encode a polyline (reference implementation) to test the decoder."""
+    out, plat, plon, f = [], 0, 0, 10 ** precision
+    for la, lo in coords:
+        for v, prev in ((round(la * f), plat), (round(lo * f), plon)):
+            d = v - prev
+            d = ~(d << 1) if d < 0 else d << 1
+            while d >= 0x20:
+                out.append(chr((0x20 | (d & 0x1F)) + 63))
+                d >>= 5
+            out.append(chr(d + 63))
+        plat, plon = round(la * f), round(lo * f)
+    return "".join(out)
+
+
+def test_polyline_and_great_circle():
+    pts = [[11.66431, 78.14601], [12.0, 79.5], [13.08268, 80.27072]]
+    assert travel.decode_polyline(_enc(pts)) == pts
+    arc = travel.great_circle((12.99, 80.17), (28.556, 77.095), 32)
+    assert arc[0] == [12.99, 80.17] and arc[-1] == [28.556, 77.095] and len(arc) == 33
+
+
+def test_nearest_airports_only_scheduled_service():
+    aps = travel.nearest_airports(11.6643, 78.1460)
+    assert aps and all(a["km"] <= travel.AIRPORT_RADIUS_KM for a in aps)
+    assert aps[0]["iata"] in ("TRZ", "CJB") and aps[0]["size"] in ("large", "medium")
+    assert travel.nearest_airports(-60.0, -150.0) == []          # open ocean: none, not invented
+
+
+def test_flights_without_key_show_no_flights(client, live, monkeypatch):
+    monkeypatch.setattr(travel, "aviation_key", lambda: "")
+    travel._mem.clear()
+    d = client.get("/api/flights?from_lat=11.6643&from_lon=78.146&to_lat=28.6139&to_lon=77.209").json()
+    assert d["flight_status"] == "off" and d["flights"] == [] and "No flights are guessed" in d["note"]
+    assert d["dep"]["iata"] != d["arr"]["iata"] and d["air_km"] > 1500
+    assert d["conditions"]["dep"]["available"] and "level" in d["conditions"]["dep"]
+    same = client.get("/api/flights?from_lat=11.66&from_lon=78.14&to_lat=11.70&to_lon=78.10").json()
+    assert "same airport" in same["note"] and "arc" not in same
+
+
+def test_flights_with_key_list_real_flights_only(client, live, monkeypatch):
+    monkeypatch.setattr(travel, "aviation_key", lambda: "k")
+    travel._mem.clear()
+    real = lambda url, params, timeout=None: {"data": [
+        {"flight_date": "2026-11-29", "flight_status": "scheduled", "airline": {"name": "IndiGo"},
+         "flight": {"iata": "6E2041", "codeshared": None},
+         "departure": {"scheduled": "2026-11-29T06:05:00+00:00", "terminal": "1"},
+         "arrival": {"scheduled": "2026-11-29T09:10:00+00:00"}},
+        {"flight_date": "2026-11-29", "flight_status": "scheduled", "airline": {"name": "Other"},
+         "flight": {"iata": "XX1", "codeshared": {"flight_iata": "6e2041"}},
+         "departure": {"scheduled": "2026-11-29T06:05:00+00:00"}, "arrival": {"scheduled": "2026-11-29T09:10:00+00:00"}}]}
+    monkeypatch.setattr(travel, "_get_json", real)
+    d = client.get("/api/flights?from_lat=11.6643&from_lon=78.146&to_lat=28.6139&to_lon=77.209").json()
+    assert d["flight_status"] == "on" and [f["flight"] for f in d["flights"]] == ["6E2041"]   # codeshare dropped
+    assert d["flights"][0]["dep_time"] == "6:05 AM"
+
+
+def test_train_uses_real_timetable_or_says_none(client, live, monkeypatch):
+    monkeypatch.setattr(travel, "nearby_stations", lambda pts: ([[{"name": "Salem Junction", "code": "SA",
+        "lat": 11.67, "lon": 78.11, "km": 3.2}], [{"name": "Chennai Central", "code": "MAS", "lat": 13.08,
+        "lon": 80.27, "km": 0.5}]], "ready"))
+    plan = {"itineraries": [{"duration": 21600, "transfers": 0, "startTime": "2026-11-29T10:00:00Z",
+        "endTime": "2026-11-29T16:00:00Z", "legs": [
+            {"mode": "WALK", "duration": 600, "from": {"name": "START", "lat": 11.66, "lon": 78.14},
+             "to": {"name": "SALEM JN", "lat": 11.67, "lon": 78.11, "tz": "Asia/Kolkata"}},
+            {"mode": "REGIONAL_RAIL", "duration": 20400, "displayName": "12244", "agencyName": "Indian Railways",
+             "from": {"name": "SALEM JN", "lat": 11.67, "lon": 78.11, "tz": "Asia/Kolkata", "departure": "2026-11-29T10:10:00Z"},
+             "to": {"name": "MGR CENTRAL", "lat": 13.08, "lon": 80.27, "tz": "Asia/Kolkata", "arrival": "2026-11-29T15:50:00Z"},
+             "legGeometry": {"points": _enc([[11.67, 78.11], [13.08, 80.27]]), "precision": 7}}]}]}
+    travel._mem.clear()
+    monkeypatch.setattr(travel, "_get_json", lambda url, params, timeout=None: plan)
+    d = client.get("/api/train?from_lat=11.66&from_lon=78.14&to_lat=13.08&to_lon=80.27").json()
+    assert d["timetable"] == "found" and len(d["itineraries"]) == 1
+    it = d["itineraries"][0]
+    assert it["first_station"]["at"]["time"] == "3:40 PM"          # 10:10 UTC shown in IST
+    assert it["legs"][1]["name"] == "12244" and it["legs"][1]["coords"] == [[11.67, 78.11], [13.08, 80.27]]
+    assert "scheduled times" in d["note"] and d["links"]
+    monkeypatch.setattr(travel, "_get_json", lambda url, params, timeout=None: {"itineraries": []})
+    d = client.get("/api/train?from_lat=11.66&from_lon=78.14&to_lat=13.08&to_lon=80.27").json()
+    assert d["timetable"] == "none" and d["itineraries"] == [] and d["stations"]["from"][0]["code"] == "SA"
+    assert d["station_conditions"]["board"]["available"]
+    def down(*a, **k): raise OSError("offline")
+    monkeypatch.setattr(travel, "_get_json", down)
+    d = client.get("/api/train?from_lat=11.66&from_lon=78.14&to_lat=13.08&to_lon=80.27").json()
+    assert d["timetable"] == "error" and d["itineraries"] == []
+
+
+def test_places_layer_endpoint(client, monkeypatch):
+    monkeypatch.setattr(osm, "features_near", lambda lat, lon: ([
+        {"id": "n1", "kind": "park", "name": "Anna Park", "lat": 11.665, "lon": 78.15},
+        {"id": "w2", "kind": "major_road", "name": "NH44", "line": [[11.6, 78.1], [11.7, 78.2]]}], "ready"))
+    d = client.get("/api/places?lat=11.66&lon=78.14").json()
+    assert d["status"] == "ready" and [p["name"] for p in d["places"]] == ["Anna Park"]
+    assert d["places"][0]["icon"] == "🌳" and d["places"][0]["good"] is True

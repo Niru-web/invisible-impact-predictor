@@ -21,6 +21,7 @@ import db
 import geo
 import osm
 import scoring
+import travel
 import validation
 from env_data import LiveDataUnavailable, geocode, get_snapshot, resolve_location
 
@@ -384,6 +385,34 @@ def api_stations(s: float, w: float, n: float, e: float):
         return {"available": False, "stations": [], "note": STATIONS_OFF_NOTE}
     return {"available": True, "stations": out,
             "note": "Measured at official monitoring stations (US EPA AQI scale) — via aqicn.org."}
+
+
+@app.get("/api/places")
+def api_places(lat: float = Query(..., ge=-90, le=90), lon: float = Query(..., ge=-180, le=180)):
+    """Places from OpenStreetMap around a point (the map's 📍 Places layer). Context only."""
+    feats, status = osm.features_near(lat, lon)
+    pts = [f for f in feats if f["kind"] != "major_road"]
+    pts.sort(key=lambda f: geo.haversine_km(lat, lon, f["lat"], f["lon"]))
+    out = [{**f, **{k: osm.KINDS[f["kind"]][k] for k in ("icon", "label", "good", "why")}} for f in pts[:400]]
+    return {"status": status, "places": out, "total": len(pts),
+            "note": {"ready": "Places from OpenStreetMap (context only, never changes the numbers).",
+                     "loading": "Downloading places from OpenStreetMap (first time in an area can take 1–2 minutes)…",
+                     "error": "The OpenStreetMap server is busy, so places couldn't be loaded. Try again in a minute."}[status]}
+
+
+@app.get("/api/train")
+def api_train(from_lat: float, from_lon: float, to_lat: float, to_lon: float,
+              depart_in: int = Query(0, ge=0, le=4320)):
+    """Train connections (official open timetables via Transitous) and real stations near both ends."""
+    return travel.train_options((from_lat, from_lon), (to_lat, to_lon), depart_in)
+
+
+@app.get("/api/flights")
+def api_flights(from_lat: float, from_lon: float, to_lat: float, to_lon: float,
+                dep: Optional[str] = Query(None, pattern="^[A-Z0-9]{3}$"),
+                arr: Optional[str] = Query(None, pattern="^[A-Z0-9]{3}$")):
+    """Airports with scheduled service near both ends, and real flights if an AviationStack key is set."""
+    return travel.flight_options((from_lat, from_lon), (to_lat, to_lon), dep, arr)
 
 
 @app.get("/api/place-search")

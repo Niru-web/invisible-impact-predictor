@@ -110,13 +110,16 @@ function loadSavedTrip(id) {
   clearTimeout(planTimer); stopPlay();
   savedView = t;
   dest = t.dest; routeData = t.data; annotate(routeData);
+  travelMode = routeData.mode; setChips("mode", travelMode);
+  if (typeof clearTransit === "function") clearTransit();
+  showSide("road");
   selRoute = routeData.recommendation ? routeData.recommendation.route : 0; cursorIdx = 0;
   go("map"); initMap();                    // the map tab sees the saved route, so it starts no live load
   if (lmap && dest) {
     if (destMarker) destMarker.setLatLng([dest.lat, dest.lon]); else destMarker = L.marker([dest.lat, dest.lon], { icon: labelPin("B", "#C94B2F"), zIndexOffset: 1000 }).addTo(lmap);
     if (youMarker) youMarker.setLatLng([t.from.lat, t.from.lon]);
   }
-  layerOn.area = false; gridLayer && gridLayer.clearLayers();
+  setLayer("area", false);
   $("dest-label").textContent = "To: " + (dest ? dest.name : "");
   drawRoutes(true);
   showSavedBanner();
@@ -155,6 +158,6 @@ refreshers.profile = () => { _prof(); loadPhone(); loadAccuracy(); };
   const p = new URLSearchParams(query), to = (p.get("to") || "").split(",").map(Number);
   if (to.length !== 2 || to.some(v => !isFinite(v) || Math.abs(v) > 180)) return;
   const m = p.get("mode");
-  if (["foot", "bike", "car"].includes(m)) { travelMode = m; setChips("mode", m); }
+  if (["foot", "bike", "car", "train", "flight"].includes(m)) { travelMode = m; setChips("mode", m); }
   setDest({ lat: to[0], lon: to[1], name: (p.get("name") || "Destination").slice(0, 60) });
 })();

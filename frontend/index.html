@@ -121,88 +121,111 @@
   <!-- LIVE IMPACT MAP -->
   <div class="page" id="page-map">
    <div class="map-main">
-    <div class="stitle" style="margin-top:1rem;">Plan a Journey</div>
-    <div class="card" style="padding:.8rem 1rem;">
-      <div style="display:flex;gap:6px;">
-        <input class="field" id="dest-q" type="text" placeholder="Where to? Search any place in the world" style="margin:0;" onkeydown="if(event.key==='Enter')searchPlace()"/>
-        <button class="btn" onclick="searchPlace()">Find</button>
+    <div class="plan-bar">
+      <div class="mode-tabs" id="mode-chips" role="tablist" aria-label="Travel mode">
+        <button class="mtab mchip on" data-mode="foot">🚶<span>Walk</span></button>
+        <button class="mtab mchip" data-mode="bike">🚲<span>Cycle</span></button>
+        <button class="mtab mchip" data-mode="car">🚗<span>Vehicle</span></button>
+        <button class="mtab mchip" data-mode="train">🚆<span>Train</span></button>
+        <button class="mtab mchip" data-mode="flight">✈️<span>Flight</span></button>
       </div>
-      <div class="dest-results" id="dest-results"></div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
-        <div class="chips" style="margin:0;" id="mode-chips">
-          <div class="chip mchip on" data-mode="foot">🚶 Walk</div>
-          <div class="chip mchip" data-mode="bike">🚲 Cycle</div>
-          <div class="chip mchip" data-mode="car">🚗 Vehicle</div>
-        </div>
-        <select class="field" id="depart" style="margin:0;width:auto;flex:1;min-width:120px;" onchange="planRoute()" aria-label="Leave">
+      <div class="plan-row">
+        <input class="field" id="dest-q" type="text" placeholder="Where to? Search any place" onkeydown="if(event.key==='Enter')searchPlace()" aria-label="Destination"/>
+        <button class="btn" onclick="searchPlace()">Find</button>
+        <select class="field" id="depart" onchange="replan()" aria-label="Leave">
           <option value="0">Leave now</option><option value="30">In 30 min</option><option value="60">In 1 hour</option>
           <option value="120">In 2 hours</option><option value="180">In 3 hours</option>
           <option value="360">In 6 hours</option><option value="720">In 12 hours</option>
         </select>
+        <button class="btn ghost icon-btn" id="opt-btn" onclick="toggleOpts()" title="More options" aria-expanded="false">⚙️</button>
       </div>
-      <div class="fam-row" id="fam-row"><span class="tool-lbl">👪 Travelling with</span></div>
-      <div class="muted" id="dest-label" style="margin-top:6px;">No destination yet — search for a place above.</div>
-    </div>
-
-    <div class="pulse-bar">
-      <button class="btn ghost" id="rep-btn" onclick="toggleReport()">📢 Report a hazard / relief spot</button>
-      <button class="btn ghost" id="saved-btn" onclick="openSavedTrips()">💾 Saved trips</button>
-      <span class="muted" id="pulse-count"></span>
+      <div class="dest-results" id="dest-results"></div>
+      <div class="plan-more" id="plan-more" hidden>
+        <div class="fam-row" id="fam-row"><span class="tool-lbl">👪 Travelling with</span></div>
+        <div class="pulse-bar">
+          <button class="btn ghost" id="rep-btn" onclick="toggleReport()">📢 Report a hazard / relief spot</button>
+          <button class="btn ghost" id="saved-btn" onclick="openSavedTrips()">💾 Saved trips</button>
+          <span class="muted" id="pulse-count"></span>
+        </div>
+      </div>
+      <div class="muted dest-label" id="dest-label">No destination yet. Search for a place above.</div>
     </div>
     <div class="rep-kinds" id="rep-kinds" hidden></div>
     <div class="rep-banner" id="rep-banner" hidden></div>
 
-    <div class="map-tools">
-      <div class="chips" id="metric-chips">
-        <span class="tool-lbl">Show</span>
-        <div class="chip mchip on" data-metric="safety">🛡️ Safety</div>
-        <div class="chip mchip" data-metric="pm25">🌫️ PM2.5</div>
-        <div class="chip mchip" data-metric="score">🎯 Impact</div>
-        <div class="chip mchip" data-metric="feels">🌡️ Feels like</div>
-        <div class="chip mchip" data-metric="rain">☔ Rain</div>
-        <div class="chip mchip" data-metric="uv">☀️ UV</div>
-        <div class="chip mchip" data-metric="wind">💨 Wind</div>
+    <div class="map-wrap">
+      <div id="lmap"></div>
+      <div class="map-ov-top">
+        <div class="saved-banner" id="saved-banner" hidden></div>
+        <div class="risk-bar" id="risk-bar" hidden></div>
       </div>
-      <div class="chips">
-        <span class="tool-lbl">Layers</span>
-        <div class="chip mchip on" data-tog="area">🌈 Surrounding heatmap</div>
-        <div class="chip mchip" data-tog="wx">🌦️ Weather stops</div>
-        <div class="chip mchip" data-tog="places">📍 Places</div>
-        <div class="chip mchip" data-tog="stations">📡 Stations</div>
+      <button class="layers-btn" id="layers-btn" onclick="toggleLayers()" aria-expanded="false">🗂️ Layers</button>
+      <div class="layers-panel" id="layers-panel" hidden>
+        <div class="lp-h">Colour the map by</div>
+        <div class="chips" id="metric-chips">
+          <div class="chip mchip on" data-metric="safety">🛡️ Safety</div>
+          <div class="chip mchip" data-metric="pm25">🌫️ PM2.5</div>
+          <div class="chip mchip" data-metric="score">🎯 Impact</div>
+          <div class="chip mchip" data-metric="feels">🌡️ Feels like</div>
+          <div class="chip mchip" data-metric="rain">☔ Rain</div>
+          <div class="chip mchip" data-metric="uv">☀️ UV</div>
+          <div class="chip mchip" data-metric="wind">💨 Wind</div>
+        </div>
+        <div class="lp-h">Layers</div>
+        <div class="lp-list">
+          <label class="lp-row" data-tog="area"><input type="checkbox" checked/> 🌈 Heatmap around you <small data-st="area"></small></label>
+          <label class="lp-row" data-tog="wx"><input type="checkbox"/> 🌦️ Weather points <small data-st="wx"></small></label>
+          <label class="lp-row" data-tog="places"><input type="checkbox"/> 📍 Places (OpenStreetMap) <small data-st="places"></small></label>
+          <label class="lp-row" data-tog="stations"><input type="checkbox"/> 📡 Monitoring stations <small data-st="stations"></small></label>
+        </div>
       </div>
+      <div class="map-legend" id="map-legend"></div>
+      <button class="map-fs" id="map-fs" onclick="toggleBigMap()" title="Bigger map">⤢</button>
     </div>
-    <div class="saved-banner" id="saved-banner" hidden></div>
-    <div class="risk-bar" id="risk-bar" hidden></div>
-    <div id="lmap"></div>
-    <div class="map-legend" id="map-legend"></div>
     <div class="muted" id="grid-note"></div>
-
    </div>
-   <div class="map-side">
-    <div id="journey" hidden>
-      <div class="stitle" style="margin-top:1rem;">How Conditions Change Along the Way</div>
-      <div class="card" style="padding:.8rem 1rem;">
-        <div id="profile"></div>
-        <div class="jctl">
-          <button class="btn" id="play-btn" onclick="togglePlay()">▶ Play journey</button>
-          <input type="range" id="jslider" min="0" max="0" value="0" oninput="setCursor(+this.value, true)" aria-label="Position along route"/>
-        </div>
-        <div class="jctl2">
-          <button class="btn ghost" id="voice-btn" onclick="toggleVoice()">🔇 Voice guide off</button>
-          <select class="vlang" id="voice-lang" onchange="setVoiceLang(this.value)" aria-label="Voice language">
-            <option value="en">🗣️ English</option><option value="ta">🗣️ தமிழ்</option><option value="hi">🗣️ हिन्दी</option></select>
-          <button class="btn ghost" id="live-btn" onclick="toggleLive()">🧭 Start live guidance</button>
-        </div>
-        <div class="vcap" id="vcap" hidden></div>
-        <div class="muted" id="live-note"></div>
-        <div class="jinfo" id="jinfo"></div>
-      </div>
-    </div>
 
-    <div class="group-note" id="group-note" hidden></div>
-    <div id="time-machine"></div>
-    <div id="route-cards"></div>
-    <div class="muted" id="route-note" style="margin-bottom:1rem;"></div>
+   <div class="map-side">
+    <div class="side-empty" id="side-empty">
+      <b>Plan a journey</b>
+      <p class="muted">Pick how you travel, then search a destination. The map shows the route coloured Safe / Caution / Avoid
+        from live weather and air data. For 🚆 Train and ✈️ Flight you get real timetables, stations and airports.</p>
+    </div>
+    <div id="road-side" hidden>
+      <div class="side-tabs" id="side-tabs" role="tablist">
+        <button class="stab on" data-side="analysis">🛡️ Analysis</button>
+        <button class="stab" data-side="compare">⚖️ Compare</button>
+        <button class="stab" data-side="journey">▶️ Journey</button>
+        <button class="stab" data-side="more">⋯ More</button>
+      </div>
+      <div class="side-pane" data-pane="analysis"><div id="route-cards"></div></div>
+      <div class="side-pane" data-pane="compare" hidden><div id="compare-box"></div></div>
+      <div class="side-pane" data-pane="journey" hidden>
+        <div id="journey" class="card" style="padding:.8rem 1rem;">
+          <div id="profile"></div>
+          <div class="jctl">
+            <button class="btn" id="play-btn" onclick="togglePlay()">▶ Play journey</button>
+            <input type="range" id="jslider" min="0" max="0" value="0" oninput="setCursor(+this.value, true)" aria-label="Position along route"/>
+          </div>
+          <div class="jctl2">
+            <button class="btn ghost" id="voice-btn" onclick="toggleVoice()">🔇 Voice guide off</button>
+            <select class="vlang" id="voice-lang" onchange="setVoiceLang(this.value)" aria-label="Voice language">
+              <option value="en">🗣️ English</option><option value="ta">🗣️ தமிழ்</option><option value="hi">🗣️ हिन्दी</option></select>
+            <button class="btn ghost" id="live-btn" onclick="toggleLive()">🧭 Start live guidance</button>
+          </div>
+          <div class="vcap" id="vcap" hidden></div>
+          <div class="muted" id="live-note"></div>
+          <div class="jinfo" id="jinfo"></div>
+        </div>
+      </div>
+      <div class="side-pane" data-pane="more" hidden>
+        <div class="group-note" id="group-note" hidden></div>
+        <div id="time-machine"></div>
+        <div id="more-box"></div>
+      </div>
+      <div class="muted route-note" id="route-note"></div>
+    </div>
+    <div id="transit-side" hidden></div>
    </div>
   </div>
 
@@ -279,6 +302,7 @@
 <script src="/static/js/features.js"></script>
 <script src="/static/js/profile.js"></script>
 <script src="/static/js/chat.js"></script>
+<script src="/static/js/travel.js"></script>
 <script src="/static/js/extras.js"></script>
 <div class="rpt-bg" id="rpt" hidden></div>
 </body>

@@ -25,7 +25,7 @@ const METRICS = {
   wind: { n: "Wind", unit: " km/h", key: "wind_speed",
     steps: [[12, "#9CC9AC", "Calm"], [29, "#4F9A6B", "Breeze"], [50, "#E3A21A", "Strong"], [1e9, "#C94B2F", "Gale"]] },
 };
-let metric = "safety", areaMeta = null, wxLayer = null, stationLayer = null, stationNote = "";
+let metric = "safety", areaMeta = null, wxLayer = null, stationLayer = null, stationNote = "", stationInfo = null;
 const layerOn = { area: true, wx: false, stations: false, places: false };
 // Before a route exists the surrounding PM2.5 heatmap gives context; once a route is planned the map
 // focuses on the route itself (the heatmap can be switched back on).
@@ -47,6 +47,8 @@ const LEVEL_ORDER_N = { safe: 0, caution: 1, avoid: 2 };
 const segLvl = s => s._lvl || levelOf(s.score);
 const labelPin = (txt, bg) => L.divIcon({ className: "", iconSize: [30, 30], iconAnchor: [15, 15],
   html: `<div class="abpin" style="background:${bg};">${txt}</div>` });
+const smallPin = (icon, good) => L.divIcon({ className: "", iconSize: [20, 20], iconAnchor: [10, 10],
+  html: `<div class="fpin sm ${good ? "good" : "bad"}">${icon}</div>` });
 const featPin = (icon, good, big) => L.divIcon({ className: "", iconSize: [big ? 34 : 28, big ? 34 : 28],
   iconAnchor: [big ? 17 : 14, big ? 17 : 14],
   html: `<div class="fpin ${good ? "good" : "bad"} ${big ? "big" : ""}">${icon}</div>` });
@@ -85,7 +87,8 @@ function initMap() {
   // The destination is set only from search, so clicking the map never moves it.
   // While placing a Community Pulse report, a click places it.
   // Otherwise a tap shows the real values of the nearest data point.
-  lmap.on("click", e => { if (repKind) placeReport(e.latlng.lat, e.latlng.lng); else showPointInfo(e.latlng); });
+  lmap.on("click", e => { if (repKind) placeReport(e.latlng.lat, e.latlng.lng); else showPointInfo(e.latlng); toggleLayers(false); });
+  lmap.on("moveend", onMapMoved);
 }
 async function loadMap() {
   initMap();
@@ -99,7 +102,7 @@ async function loadMap() {
   try {
     const g = await GET("/api/impact-grid" + qs() + "&n=7&step_km=5");
     gridCells = g.cells; areaMeta = g;
-    drawGrid(); drawLegend();
+    drawGrid(); drawLegend(); layerStatus("area");
     loadStations(L.latLngBounds(g.cells.map(c => c.bounds).flat()));
   } catch (e) { $("grid-note").textContent = e.message || "Live conditions unavailable — check the internet connection."; }
 }
@@ -229,16 +232,82 @@ document.querySelectorAll("[data-metric]").forEach(ch => ch.addEventListener("cl
   if (lmap) { drawGrid(); if (routeData) drawRoutes(false); }
   drawLegend();
 }));
-document.querySelectorAll("[data-tog]").forEach(ch => ch.addEventListener("click", () => {
-  const k = ch.dataset.tog;
-  layerOn[k] = !layerOn[k];
-  ch.classList.toggle("on", layerOn[k]);
-  if (!lmap) return;
-  if (k === "area") drawGrid();
-  if (k === "places") drawRoutes(false);
-  if (k === "wx") drawWeatherStops();
-  if (k === "stations") stationLayer[layerOn.stations ? "addTo" : "remove"](lmap);
+// Layers: each switch says what it shows, or why nothing is shown (never silently empty).
+document.querySelectorAll("[data-tog] input").forEach(inp => inp.addEventListener("change", () => {
+  const k = inp.closest("[data-tog]").dataset.tog;
+  setLayer(k, inp.checked);
 }));
+function setLayer(k, on) {
+  layerOn[k] = on;
+  const inp = document.querySelector(`[data-tog="${k}"] input`); if (inp) inp.checked = on;
+  if (!lmap) return;
+  if (k === "area") { drawGrid(); layerStatus("area"); }
+  if (k === "places") { drawRoutes(false); loadPlaces(); }
+  if (k === "wx") drawWeatherStops();
+  if (k === "stations") { stationLayer[on ? "addTo" : "remove"](lmap); layerStatus("stations"); if (on && !stationInfo) loadStations(lmap.getBounds()); }
+}
+function layerStatus(k, txt) {
+  const el = document.querySelector(`[data-st="${k}"]`);
+  if (!el) return;
+  if (txt == null) {
+    if (k === "area") txt = !layerOn.area ? "" : gridCells.length ? `${gridCells.length} live points` : "loading…";
+    if (k === "stations") txt = !stationInfo ? (layerOn.stations ? "loading…" : "")
+      : !stationInfo.available ? "off: needs a free aqicn.org token" : stationInfo.stations.length ? `${stationInfo.stations.length} stations` : "none in this area";
+  }
+  el.textContent = txt ? "· " + txt : "";
+  el.classList.toggle("warn", /off|none|busy|couldn|no /i.test(txt || ""));
+}
+function toggleLayers(force) {
+  const p = $("layers-panel"), open = force ?? p.hidden;
+  p.hidden = !open; $("layers-btn").setAttribute("aria-expanded", open);
+  $("layers-btn").classList.toggle("on", open);
+}
+function toggleOpts() {
+  const p = $("plan-more"); p.hidden = !p.hidden; $("opt-btn").setAttribute("aria-expanded", !p.hidden);
+}
+function toggleBigMap() {
+  document.body.classList.toggle("bigmap");
+  $("map-fs").textContent = document.body.classList.contains("bigmap") ? "⤡" : "⤢";
+  setTimeout(() => lmap && lmap.invalidateSize(), 80);
+}
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && document.body.classList.contains("bigmap")) toggleBigMap(); });
+// Places from OpenStreetMap. With a route they are the places along it (drawn by drawRoutes);
+// without one, the places around the middle of the map.
+let placeLayer = null, placeTimer = null, placeAt = null;
+async function loadPlaces(retry) {
+  if (!lmap) return;
+  placeLayer = placeLayer || L.layerGroup().addTo(lmap);
+  clearTimeout(placeTimer);
+  if (!layerOn.places) { placeLayer.clearLayers(); layerStatus("places", ""); return; }
+  const r = routeData && travelMode !== "train" && travelMode !== "flight" && routeData.routes[selRoute];
+  if (r) {
+    placeLayer.clearLayers();
+    const n = r.along.filter(a => a.kind !== "major_road" && !a.kind.startsWith("r_")).length;
+    const st = routeData.street_level;
+    layerStatus("places", st === "loading" ? "loading along the route…" : st === "error" ? "OpenStreetMap busy, try later"
+      : n ? `${n} along Route ${selRoute + 1}` : "none mapped along this route");
+    return;
+  }
+  const c = lmap.getCenter();
+  if (!retry && placeAt && distM([placeAt.lat, placeAt.lng], [c.lat, c.lng]) < 3000 && placeLayer.getLayers().length) return;
+  placeAt = c;
+  layerStatus("places", "loading…");
+  try {
+    const d = await GET(`/api/places?lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}`);
+    if (!layerOn.places) return;
+    placeLayer.clearLayers();
+    const shown = d.places.slice(0, 150);           // nearest first; enough to read without hiding the map
+    shown.forEach(a => L.marker([a.lat, a.lon], { icon: smallPin(a.icon, a.good), zIndexOffset: 400 })
+      .bindPopup(`<div class="mpop"><b>${a.icon} ${esc(a.label)}</b>${a.name ? `<div>${esc(a.name)}</div>` : ""}
+        <div style="color:${a.good ? "#2E9E5B" : "#D64532"};margin-top:4px;">${a.good ? "✓" : "⚠"} ${esc(a.why)}</div>
+        <div class="mpop-m">OpenStreetMap · context only, never changes the numbers</div></div>`).addTo(placeLayer));
+    layerStatus("places", d.status === "loading" ? `${d.places.length} so far, still loading…` : d.status === "error" ? "OpenStreetMap busy, try later"
+      : d.total ? `${shown.length} nearest of ${d.total} mapped` : "none mapped here");
+    if (d.status === "loading") placeTimer = setTimeout(() => loadPlaces(true), 15000);
+  } catch { layerStatus("places", "couldn't load, check internet"); }
+}
+let placeMoveT = null;
+function onMapMoved() { clearTimeout(placeMoveT); placeMoveT = setTimeout(() => { if (layerOn.places && !routeData) loadPlaces(); }, 700); }
 // Live conditions around the whole route (not just on it).
 async function loadRouteArea() {
   const all = routeData.routes.flatMap(r => r.segments.flatMap(s => s.coords));
@@ -250,7 +319,7 @@ async function loadRouteArea() {
     const a = await GET("/api/area?" + p);
     gridCells = a.cells; areaMeta = a;
     if (lmap) drawGrid();
-    drawLegend();
+    drawLegend(); layerStatus("area");
   } catch (e) { $("grid-note").textContent = "Surrounding conditions unavailable right now."; }
   loadStations(b);
 }
@@ -260,6 +329,7 @@ async function loadStations(b) {
   try {
     const d = await GET(`/api/stations?s=${b.getSouth()}&w=${b.getWest()}&n=${b.getNorth()}&e=${b.getEast()}`);
     stationLayer.clearLayers();
+    stationInfo = d;
     stationNote = d.available ? (d.stations.length ? "📡 = measured at a monitoring station." : "No monitoring stations in this area.") : "📡 " + d.note;
     const usCol = v => v <= 50 ? "#2E9E5B" : v <= 100 ? "#E3A21A" : v <= 150 ? "#F97316" : v <= 200 ? "#C94B2F" : v <= 300 ? "#7B3FA0" : "#7A1F12";
     d.stations.forEach(s => L.marker([s.lat, s.lon], { zIndexOffset: 700, icon: L.divIcon({ className: "", iconSize: [40, 22], iconAnchor: [20, 11],
@@ -267,24 +337,28 @@ async function loadStations(b) {
       .bindPopup(`<div class="mpop"><b>📡 Monitoring station</b><div>${esc(s.name)}</div>
         <div style="margin-top:4px;">Measured AQI <b>${s.aqi}</b> — ${esc(s.category)} (US EPA scale)</div>
         <div class="mpop-m">Updated ${esc(s.time)} · aqicn.org</div></div>`).addTo(stationLayer));
-    drawLegend();
-  } catch { /* stations are optional */ }
+    drawLegend(); layerStatus("stations");
+  } catch { stationInfo = null; layerStatus("stations", "couldn't load right now"); }
 }
 // Weather stops along the selected route: what you'll meet, and when.
 function drawWeatherStops() {
   if (!wxLayer) return;
   wxLayer.clearLayers();
-  const r = routeData && routeData.routes[selRoute];
-  if (!r || !layerOn.wx) return;
-  r.checkpoints.forEach(c => L.marker([c.lat, c.lon], { zIndexOffset: 600, icon: L.divIcon({ className: "", iconSize: [96, 24], iconAnchor: [-8, 12],
+  if (!layerOn.wx) { layerStatus("wx", ""); return; }
+  const r = routeData && !isTransit() && routeData.routes[selRoute];
+  const pts = r ? r.checkpoints : gridCells.filter((c, i) => i % 2 === 0);
+  layerStatus("wx", !pts.length ? "loading…" : r ? `${pts.length} stops along the route` : `${pts.length} live points around you`);
+  pts.forEach(c => L.marker([c.lat, c.lon], { zIndexOffset: 600, icon: L.divIcon({ className: "", iconSize: [96, 24], iconAnchor: [-8, 12],
       html: `<div class="wxpin">${c.icon || ""} ${c.temperature != null ? Math.round(c.temperature) + "°" : ""}${c.rain_prob != null ? ` · ☔${c.rain_prob}%` : ""}${metric === "pm25" && c.pm25 != null ? ` · ${Math.round(c.pm25)}` : ""}</div>` }) })
-    .bindPopup(cellPopup(c, `${c.km} km along · around ${esc(c.time)}`)).addTo(wxLayer));
+    .bindPopup(cellPopup(c, c.km != null ? `${c.km} km along · around ${esc(c.time)}` : `Live forecast · ${esc(areaMeta ? areaMeta.time : "")}`)).addTo(wxLayer));
 }
+const isTransit = () => travelMode === "train" || travelMode === "flight";
 document.querySelectorAll("[data-mode]").forEach(ch => ch.addEventListener("click", () => {
   setChips("mode", ch.dataset.mode);
   travelMode = ch.dataset.mode;
-  planRoute();
+  replan();
 }));
+function replan() { if (isTransit()) planTransit(); else planRoute(); }
 
 async function searchPlace() {
   const q = $("dest-q").value.trim();
@@ -297,7 +371,7 @@ async function searchPlace() {
     if (!d.results.length) { box.innerHTML = "<div>No matches — try another spelling, or add the city or country.</div>"; return; }
     d.results.forEach(r => {
       const el = document.createElement("div");
-      const tag = r.km == null ? "" : r.km > MAX_KM.car ? " · ✈️ too far by road" : r.km > MAX_KM.bike ? " · 🚗 by vehicle"
+      const tag = r.km == null ? "" : r.km > MAX_KM.car ? " · ✈️ fly or 🚆 train" : r.km > MAX_KM.bike ? " · 🚗 by vehicle"
         : r.km > MAX_KM.foot ? " · 🚲/🚗 only" : "";
       el.textContent = r.name + (r.km != null ? `  ·  ${fmtKm(r.km)} away${tag}` : "");
       el.onclick = () => { box.innerHTML = ""; setDest({ ...r, name: r.name.split(",").slice(0, 3).join(",") }); };
@@ -313,7 +387,10 @@ function setDest(d) {
   dest = d;
   // Far away? Switch to a travel mode that can make the trip, and say so.
   const km = d.km ?? crowKm(loc, d);
-  if (km > MAX_KM[travelMode] && km <= MAX_KM.car) {
+  if (!isTransit() && km > MAX_KM.car) {
+    travelMode = "flight"; setChips("mode", "flight");
+    toast(`${fmtKm(Math.round(km))} away: too far by road, showing ✈️ flights (🚆 Train also works)`);
+  } else if (!isTransit() && km > MAX_KM[travelMode]) {
     const m = km <= MAX_KM.bike && travelMode === "foot" ? "bike" : "car";
     travelMode = m; setChips("mode", m);
     toast(`${fmtKm(Math.round(km))} away — switched to ${m === "bike" ? "🚲 Cycle" : "🚗 Vehicle"}`);
@@ -323,12 +400,13 @@ function setDest(d) {
     if (destMarker) destMarker.setLatLng([d.lat, d.lon]); else destMarker = L.marker([d.lat, d.lon], { icon: labelPin("B", "#C94B2F"), zIndexOffset: 1000 }).addTo(lmap);
     destMarker.bindPopup(`<b>Destination</b><br>${esc(d.name)}`);
   }
-  planRoute();
+  replan();
 }
 async function planRoute(isRetry) {
-  if (!dest) return;
+  if (!dest || isTransit()) return;
   clearTimeout(planTimer);
   if (!isRetry) {
+    showSide("road"); clearTransit();
     planTries = 0;
     stopPlay();
     $("route-cards").innerHTML = `<div class="skel" style="height:110px;border-radius:12px;margin-bottom:8px;"></div>`;
@@ -343,7 +421,7 @@ async function planRoute(isRetry) {
     const keepSel = isRetry && routeData && routeData.routes.length === d.routes.length;
     annotate(d);
     if (!routeData && layerOn.area) {        // first route: focus the map on the route
-      layerOn.area = false; document.querySelector('[data-tog="area"]')?.classList.remove("on"); gridLayer && gridLayer.clearLayers();
+      setLayer("area", false);
     }
     routeData = d;
     if (!keepSel) { selRoute = d.recommendation ? d.recommendation.route : Math.max(0, d.routes.findIndex(x => x.recommended)); cursorIdx = 0; }
@@ -359,6 +437,7 @@ async function planRoute(isRetry) {
     $("route-note").textContent = "";
     routeLayer && routeLayer.clearLayers();
     wxLayer && wxLayer.clearLayers();
+    $("route-note").textContent = String(e.message || "Routing unavailable");
     toast(String(e.message || "Routing unavailable") + (typeof savedTrips === "function" && savedTrips().length ? " — you can open a 💾 Saved trip" : ""));
   }
 }
@@ -379,7 +458,7 @@ function stretchesOf(route) {
 
 function drawRoutes(fit) {
   const d = routeData;
-  if (!d || !d.routes.length) return;
+  if (!d || !d.routes.length || isTransit()) return;
   alongMarkers = [];
   const sel = d.routes[selRoute];
   const sc = levelScale();
@@ -447,6 +526,7 @@ function drawRoutes(fit) {
   }
   drawLegend();
   drawWeatherStops();
+  if (layerOn.places) loadPlaces();
   renderProfile(sel, sc);
   renderVerdictBar(sel);
   renderCards(sel);
@@ -558,7 +638,7 @@ document.addEventListener("click", ev => {
   if (!h) return;
   const i = +h.dataset.i0;
   setCursor(i, true);
-  if (lmap && segBounds[i]) { lmap.fitBounds(segBounds[i].pad(1.5)); $("lmap").scrollIntoView({ behavior: "smooth", block: "center" }); }
+  if (lmap && segBounds[i]) { lmap.fitBounds(segBounds[i].pad(1.5)); mapIntoView(); }
 });
 function togglePlay() {
   if (playTimer) return stopPlay();
@@ -567,7 +647,7 @@ function togglePlay() {
   if (cursorIdx >= r.segments.length - 1) cursorIdx = 0;
   $("play-btn").textContent = "⏸ Pause";
   if (cursorIdx === 0) spoken.clear();
-  $("lmap").scrollIntoView({ behavior: "smooth", block: "center" });
+  mapIntoView();
   setCursor(cursorIdx, true);
   playTimer = setInterval(() => {
     if (cursorIdx >= r.segments.length - 1) return stopPlay();
@@ -596,7 +676,7 @@ function renderVerdictBar(r) {
   el.innerHTML = `<b>${SAFE_IC[sf.level]} Route ${selRoute + 1}: ${esc(sf.headline)}</b>
     <span>${sf.km.safe} km safe · ${sf.km.caution} km caution · ${sf.km.avoid} km avoid</span>
     ${sf.level !== "safe" && top ? `<span class="muted">${esc(top.text.split(":")[0])}</span>` : ""}
-    <button class="link-btn" onclick="$('route-cards').scrollIntoView({behavior:'smooth'})">See analysis ↓</button>`;
+    <button class="link-btn" onclick="sideTab('analysis')">Why?</button>`;
 }
 function rangeTxt(a, unit) { return !a ? "—" : a[0] === a[1] ? `${a[0]}${unit}` : `${a[0]}–${a[1]}${unit}`; }
 function routeStats(r) {
@@ -652,30 +732,34 @@ function renderCards(sel) {
       <div class="muted" style="margin-top:6px;">Rated with official limits only (CPCB NAQI, India NAAQS, NOAA heat index, WHO UV, rain intensity, WMO storm codes, Beaufort wind),
         using the live forecast for the time you reach each point. <button class="link-btn" onclick="openDataInfo()">Data sources</button></div>
     </div>`;
-  $("route-cards").innerHTML = analysis + `
-    <div class="stitle" style="margin-top:1rem;">Compare Routes</div>
+  $("route-cards").innerHTML = analysis;
+  const short = R.length > 1 ? rows.slice(0, 6) : rows.slice(0, 5);
+  $("compare-box").innerHTML = `
     <div class="card cmp-card">
+      ${R.length < 2 ? `<div class="muted" style="margin-bottom:6px;">Only one real route was found for this trip, so there's nothing to compare.</div>` : ""}
       <table class="cmp">
         <thead><tr><th></th>${R.map((r, i) => `<th class="${i === selRoute ? "sel" : ""}" data-ri="${i}">
           Route ${i + 1}<div>${r.recommended ? "⭐ Recommended" : ""}${r.recommended && r.fastest ? "<br>" : ""}${r.fastest ? "⚡ Fastest" : ""}</div>
           <div class="lvlstrip">${S[i].st.map(x => `<i style="width:${((x.to - x.from) / (r.distance_km || 1) * 100).toFixed(2)}%;background:${LEVELS[x.lvl].c};"></i>`).join("")}</div>
           ${i === selRoute ? `<span class="badge bs">On map</span>` : `<span class="badge bw">Show</span>`}</th>`).join("")}</tr></thead>
-        <tbody>${rows.map(([lab, vals, tol, f]) => { const isBest = bestSet(vals, tol);
-          return `<tr><td>${lab}</td>${vals.map((v, i) => `<td class="${i === selRoute ? "sel" : ""} ${isBest(v) ? "best" : ""}" data-ri="${i}">${v == null ? "—" : f(v)}</td>`).join("")}</tr>`; }).join("")}
+        <tbody>${rows.map(([lab, vals, tol, f], k) => { const isBest = bestSet(vals, tol);
+          return `<tr class="${k >= short.length ? "cmp-x" : ""}"><td>${lab}</td>${vals.map((v, i) => `<td class="${i === selRoute ? "sel" : ""} ${isBest(v) ? "best" : ""}" data-ri="${i}">${v == null ? "—" : f(v)}</td>`).join("")}</tr>`; }).join("")}
         </tbody></table>
+      ${rows.length > short.length ? `<button class="link-btn cmp-more" onclick="this.closest('.cmp-card').classList.toggle('all');this.textContent=this.closest('.cmp-card').classList.contains('all')?'Fewer details':'All weather details (${rows.length - short.length} more)'">All weather details (${rows.length - short.length} more)</button>` : ""}
       <div class="muted" style="margin-top:6px;">Green ✓ = clearly better than another route (tiny differences aren't marked). Values are the live forecast for the time you'd pass each point.
         ${d.mode === "car" ? "Outdoor values — inside a vehicle depends on windows and AC." : ""}</div>
-    </div>
+    </div>`;
+  $("more-box").innerHTML = `
     ${receiptHtml(sel, selRoute)}
     ${sel.along.length ? `<div class="along-line">📍 ${sel.along.length} places along Route ${selRoute + 1} are marked on the map
       <span>${Object.entries(sel.along.reduce((o, a) => (o[a.icon] = (o[a.icon] || 0) + 1, o), {})).map(([ic, n]) => `${ic}${n}`).join(" ")}</span>
       <button class="rpt-open" data-report>📄 Report</button></div>` : ""}`;
-  const box = $("route-cards");
+  const box = $("road-side");
   box.querySelectorAll("[data-sec]").forEach(el => el.addEventListener("click", () => {
     const sec = sel.sections.find(x => x.i0 === +el.dataset.sec);
     if (!lmap || !sec) return;
     lmap.fitBounds(L.latLngBounds(sel.segments.slice(sec.i0, sec.i1 + 1).flatMap(sg => sg.coords)).pad(0.5));
-    setCursor(sec.i0, false); $("lmap").scrollIntoView({ behavior: "smooth", block: "center" });
+    setCursor(sec.i0, false); mapIntoView();
   }));
   box.querySelectorAll("[data-ri]").forEach(el => el.addEventListener("click", () => {
     const i = +el.dataset.ri;
@@ -772,4 +856,23 @@ function histHtml(h, lat, lon) {
       ${worst ? `Worst day ${fmtD(worst.date)} (${worst.pm25} µg/m³), cleanest ${fmtD(best.date)} (${best.pm25}).` : ""}
       ${ok.length < D.length ? ` ${D.length - ok.length} day(s) had incomplete air data and are left blank.` : ""}</div>
     <p class="muted" style="margin-top:6px;">Sources: ${esc(h.sources.weather)}; ${esc(h.sources.air)}.</p>`;
+}
+
+// ── SIDE PANEL ──────────────────────────────────────────
+function showSide(which) {
+  $("side-empty").hidden = which !== "empty";
+  $("road-side").hidden = which !== "road";
+  $("transit-side").hidden = which !== "transit";
+  $("risk-bar").hidden = which !== "road" || !routeData;
+}
+function sideTab(name) {
+  document.querySelectorAll("#side-tabs .stab").forEach(b => b.classList.toggle("on", b.dataset.side === name));
+  document.querySelectorAll("#road-side .side-pane").forEach(p => p.hidden = p.dataset.pane !== name);
+  if (innerWidth < 1000) $("side-tabs").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+document.querySelectorAll("#side-tabs .stab").forEach(b => b.addEventListener("click", () => sideTab(b.dataset.side)));
+// On phones the map is above the panel: bring it back into view when something is picked on it.
+function mapIntoView() {
+  const r = $("lmap").getBoundingClientRect();
+  if (r.top < 0 || r.bottom > innerHeight) $("lmap").scrollIntoView({ behavior: "smooth", block: "center" });
 }

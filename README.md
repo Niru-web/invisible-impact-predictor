@@ -130,6 +130,21 @@ with the live forecast for the time you reach each point.
   with the weather at each time.
 - **👪 Family mode, 🔊 voice guide** (English, Hindi, Tamil, with on-screen captions), **🧭 live GPS guidance**.
 
+## Train 🚆 and Flight ✈️
+
+Pick **🚆 Train** or **✈️ Flight** above the search box (places more than 3,000 km away switch to Flight).
+
+| | Data | Source |
+|---|---|---|
+| 🚆 Train times | Real scheduled connections, with train numbers, changes, platforms and the real rail line on the map | [Transitous](https://transitous.org) (open GTFS timetables, including Indian Railways) |
+| 🚉 Stations | Nearest railway stations with official station codes (e.g. SA, MAS) | OpenStreetMap |
+| ✈️ Airports | Nearest airports with scheduled passenger flights, which you can switch | OurAirports (public domain, `backend/airports.csv`) |
+| ✈️ Flights | Today's real flights, times, terminal, status | AviationStack, **only if a free key** is in `backend/aviationstack_key.txt` |
+| Conditions | Weather + air quality where you board and get off, rated Safe / Caution / Avoid | Open-Meteo + CAMS, same official limits |
+
+Train times are scheduled times (no live delays). If no open timetable covers a trip, or no flight key is set,
+the app says so and shows no times. It never guesses. For India it links to NTES / IRCTC.
+
 ## For reviews and demos
 
 - **📱 Open on your phone:** `run.bat` makes the app reachable on your Wi-Fi. Go to Profile → "Open on your phone"
@@ -162,6 +177,9 @@ with the live forecast for the time you reach each point.
 | GET `/api/impact-grid?lat=&lon=` | The same, around a point |
 | GET `/api/history?lat=&lon=&days=7..92` | Daily weather and PM2.5/AQI for past days (completed days only) |
 | GET `/api/stations?s=&w=&n=&e=` | Measured AQI at monitoring stations (needs `IIP_WAQI_TOKEN`) |
+| GET `/api/places?lat=&lon=` | OpenStreetMap places around a point (📍 Places layer) |
+| GET `/api/train?from_lat=&from_lon=&to_lat=&to_lon=&depart_in=` | Train connections + nearby stations + conditions |
+| GET `/api/flights?from_lat=&from_lon=&to_lat=&to_lon=&dep=&arr=` | Airports, real flights (with key), conditions |
 | GET `/api/route-impact?from_lat=&from_lon=&to_lat=&to_lon=&mode=foot\|bike\|car&depart_in=0&members=` | Real routes with live conditions per stretch, weather stops, trip exposure, time machine |
 | GET `/api/place-search?q=&lat=&lon=` | Worldwide place search |
 | GET `/api/geocode?q=` | City search |

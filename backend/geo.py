@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+import urllib.error
 from datetime import datetime, timedelta, timezone
 
 import osm
@@ -57,12 +58,13 @@ def _as_list(data):
     return data if isinstance(data, list) else [data]
 
 
-def fetch_points(points: list[tuple[float, float]]) -> tuple[list[dict], int]:
+def fetch_points(points: list[tuple[float, float]], tz: str = "auto") -> tuple[list[dict], int]:
     """Hourly live conditions (next ~3 days) for many points, in two API calls.
-    Returns ({hour_key: point} per input point, utc_offset_seconds)."""
+    Returns ({hour_key: point} per input point, utc_offset_seconds). tz="GMT" keys every point by UTC
+    hour, for points in different time zones."""
     lats = ",".join(f"{p[0]:.4f}" for p in points)
     lons = ",".join(f"{p[1]:.4f}" for p in points)
-    common = {"latitude": lats, "longitude": lons, "timezone": "auto"}
+    common = {"latitude": lats, "longitude": lons, "timezone": tz}
     wx = _as_list(_get_json(WEATHER_URL, {**common, "past_days": 1, "forecast_days": 3,
                                           "hourly": HOURLY_WX}, timeout=20))
     air = _as_list(_get_json(AIR_URL, {**common, "past_days": 1, "forecast_days": 3,
@@ -132,8 +134,14 @@ def impact_grid(lat: float, lon: float, sensitivity: dict, n: int = 5, step_km: 
 def _osrm(server: str, pts: list, alternatives: bool, timeout: float) -> dict:
     url = (f"https://routing.openstreetmap.de/{server}/route/v1/driving/"
            + ";".join(f"{p[1]:.6f},{p[0]:.6f}" for p in pts))
-    return _get_json(url, {"alternatives": "true" if alternatives else "false", "overview": "full",
-                           "geometries": "geojson"}, timeout=timeout)
+    params = {"alternatives": "true" if alternatives else "false", "overview": "full", "geometries": "geojson"}
+    try:
+        return _get_json(url, params, timeout=timeout)
+    except urllib.error.HTTPError as exc:     # the free router is sometimes briefly busy: try once more
+        if exc.code not in (429, 500, 502, 503, 504):
+            raise
+        time.sleep(1.5)
+        return _get_json(url, params, timeout=timeout)
 
 
 def _cells(coords: list, size: float = 0.001) -> list:
