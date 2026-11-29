@@ -703,3 +703,20 @@ def test_radar_frames(client, monkeypatch):
     fires._radar.update(data=None, fetched=0.0)
     d = client.get("/api/radar").json()
     assert d["host"].startswith("https://") and d["frames"][0]["path"] == "/v2/radar/a"
+
+
+def test_best_time_to_leave_uses_official_limits():
+    now = datetime(2026, 11, 29, 9, 10)
+    def cond(rain):
+        return {"aqi": 60, "pm25": 30, "heat_index": 28, "uv_index": 4, "precipitation": 8.0 if rain else 0,
+                "rain_prob": 90 if rain else 5, "weather_code": 63 if rain else 1, "wind_speed": 10}
+    ser = {env_data._hour_key(now.replace(minute=0) + timedelta(hours=h)): cond(h < 3) for h in range(0, 16)}
+    routes = [{"distance": 10000, "duration": 1800}]
+    prepared = [[{"frac_start": 0, "frac_end": 1, "series": ser}]]
+    b = geo.best_times(routes, prepared, now, "foot")
+    assert b["now"]["level"] == "avoid" and not b["now_is_best"]
+    assert b["best"]["level"] == "safe" and b["best"]["label"] == "12:00 PM"      # first dry hour, on the half hour
+    assert "Best time to leave: 12:00 PM" in b["text"] and "Leaving now: 10.0 km to avoid" in b["text"]
+    dry = {k: cond(False) for k in ser}
+    b = geo.best_times(routes, [[{"frac_start": 0, "frac_end": 1, "series": dry}]], now, "foot")
+    assert b["now_is_best"] and b["text"].startswith("Now is a good time")

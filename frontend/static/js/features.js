@@ -436,7 +436,7 @@ function toggleTheme() {
   const dark = !isDark();
   document.documentElement.classList.toggle("dark", dark);
   try { localStorage.setItem("iip_theme", dark ? "dark" : "light"); } catch {}
-  $("theme-btn").textContent = dark ? "☀️" : "🌙";
+  $("theme-btn").innerHTML = `<svg class="ic"><use href="#i-${dark ? "sun" : "moon"}"/></svg>`;
   if (lmap && baseLayers) {                       // swap Clean ↔ Night map if one of them is showing
     const from = baseLayers[dark ? "Clean" : "Night"], to = baseLayers[dark ? "Night" : "Clean"];
     if (lmap.hasLayer(from)) { lmap.removeLayer(from); to.addTo(lmap); }

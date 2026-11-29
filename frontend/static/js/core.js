@@ -42,8 +42,8 @@ const GET = ep => req(ep);
 const SEND = (method, ep, body) => req(ep, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 function setStatus(state) {
   const p = $("api-pill");
-  p.textContent = { live: "● Live data", stale: "● Last known data", nodata: "● No live data", offline: "● Offline" }[state];
-  p.className = "api-pill" + (state === "live" ? " live" : "");
+  p.textContent = { live: "Live data", stale: "Last known data", nodata: "No live data", offline: "Offline" }[state];
+  p.className = "api-pill " + state;
   p.title = { stale: "The live source is unreachable — showing the last real data (up to 3 hours old)",
     nodata: "Live weather/air data couldn't be fetched. Nothing estimated is shown." }[state] || "";
 }

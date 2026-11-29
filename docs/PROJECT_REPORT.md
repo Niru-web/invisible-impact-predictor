@@ -50,7 +50,7 @@ flowchart LR
 | Frontend | HTML, CSS, vanilla JavaScript, Leaflet 1.9 maps, PWA (service worker, offline cache) |
 | Backend | Python 3, FastAPI, Uvicorn |
 | Storage | SQLite |
-| Testing | pytest (51 automated tests) |
+| Testing | pytest (52 automated tests) |
 | Deployment | Docker, Render / Railway |
 
 ### Modules (backend)
@@ -114,6 +114,11 @@ A difference only counts if it is **meaningful** (≥ 0.5 km and ≥ 10 % of the
 which is about the model's precision). Among equally safe routes, the fastest wins. The reason is shown with
 the numbers.
 
+### 6.3b Best time to leave
+For each departure time in the next 12 hours (30-minute steps), every route is re-rated with the official limits using
+the forecast for when each stretch is reached. The suggested time minimises km to avoid, then km needing caution, then
+PM2.5. Leaving now is kept unless waiting is meaningfully better (different rating, or ≥ 5 µg/m³ less PM2.5).
+
 ### 6.4 Alternative routes
 If the router returns one route, it is queried again through a via-point to the left and to the right of
 the straight line (18 % of the distance). A result is kept only if it shares at most 75 % of its ~100 m cells
@@ -132,7 +137,7 @@ Reported: mean absolute error, bias, % same category, % within ±25 points.
 
 ## 7. Testing
 
-`cd backend && python -m pytest tests`: **51 automated tests**. Network calls are replaced with
+`cd backend && python -m pytest tests`: **52 automated tests**. Network calls are replaced with
 realistic Open-Meteo / OSRM-shaped responses. Main checks:
 - No simulated data when offline (HTTP 503 with a clear message).
 - Section ratings follow the official limits; missing data is "not assessed".

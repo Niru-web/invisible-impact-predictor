@@ -38,7 +38,7 @@ function askChip(q) {
 
 // ── INIT ───────────────────────────────────────────────
 $("loc-name").textContent = loc.name;
-$("theme-btn").textContent = isDark() ? "☀️" : "🌙";
+$("theme-btn").innerHTML = `<svg class="ic"><use href="#i-${isDark() ? "sun" : "moon"}"/></svg>`;
 $("voice-lang").value = voiceLang;
 renderFamilyChips();
 preloadArea();

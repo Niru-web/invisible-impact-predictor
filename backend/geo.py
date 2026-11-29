@@ -302,6 +302,94 @@ def departure_sweep(routes: list, prepared: list, now_local, mode: str, sensitiv
     return {"slots": slots, "best": best, "worst": worst, "now": now, "saving_pct": max(0, saving)}
 
 
+SAFETY_LABELS: dict = {}      # filled once SAFETY_RULES is defined (below)
+
+
+def _rate_departure(r: dict, segs: list, t0, mode: str) -> dict:
+    """One route, one departure time: km to avoid / needing caution and km-weighted PM2.5, using the
+    official limits and the forecast for the hour you'd pass each stretch."""
+    dur_h, total = r["duration"] / 3600, r["distance"] / 1000
+    km = {"safe": 0.0, "caution": 0.0, "avoid": 0.0}
+    pm_sum = pm_km = unknown = 0.0
+    why: dict = {}
+    for sg in segs:
+        cond = _at(sg["series"], t0 + timedelta(hours=dur_h * (sg["frac_start"] + sg["frac_end"]) / 2))
+        k = total * (sg["frac_end"] - sg["frac_start"])
+        if not cond:
+            unknown += k
+            continue
+        level, found, _ = segment_safety(cond, mode)
+        km[level] += k
+        for f in found:
+            why[f[0]] = why.get(f[0], 0) + k
+        if cond.get("pm25") is not None:
+            pm_sum += cond["pm25"] * k
+            pm_km += k
+    return {"avoid_km": round(km["avoid"], 1), "caution_km": round(km["caution"], 1),
+            "pm25": round(pm_sum / pm_km, 1) if pm_km else None, "unknown_km": round(unknown, 1),
+            "why": [w for w, _ in sorted(why.items(), key=lambda x: -x[1])]}
+
+
+def _narrow(items: list, key, tol: float) -> list:
+    vals = [key(x) for x in items if key(x) is not None]
+    if not vals:
+        return items
+    m = min(vals)
+    return [x for x in items if key(x) is not None and key(x) - m < tol]
+
+
+PM_WAIT_TOL = 5          # µg/m³: smaller differences in route PM2.5 aren't worth waiting for
+
+
+def best_times(routes: list, prepared: list, now_local, mode: str, step_min: int = 30,
+               horizon_min: int = 720) -> dict | None:
+    """Best time to leave in the next 12 hours, judged like the route analysis: least distance to avoid,
+    then least needing caution, then cleanest air. A difference must be meaningful to count, and among
+    equally good times the earliest wins (no point waiting for nothing)."""
+    if not routes:
+        return None
+    tol = max(0.5, 0.1 * min(r["distance"] for r in routes) / 1000)
+    slots = []
+    first = step_min - now_local.minute % step_min                 # next :00 / :30 after "now"
+    for dep in [0] + list(range(first, horizon_min + 1, step_min)):
+        t0 = now_local + timedelta(minutes=dep)
+        rated = [{**_rate_departure(r, segs, t0, mode), "route": i, "min": r["duration"] / 60}
+                 for i, (r, segs) in enumerate(zip(routes, prepared))]
+        rated = [x for x in rated if x["unknown_km"] < 0.5 * routes[x["route"]]["distance"] / 1000]
+        if not rated:
+            continue                                     # beyond the forecast: not assessed
+        c = _narrow(_narrow(_narrow(rated, lambda x: x["avoid_km"], tol), lambda x: x["caution_km"], tol),
+                    lambda x: x["pm25"], 2)
+        b = min(c, key=lambda x: x["min"])
+        b.pop("min")
+        level = "avoid" if b["avoid_km"] >= 0.1 else "caution" if b["caution_km"] >= 0.1 else "safe"
+        arrive = t0 + timedelta(seconds=routes[b["route"]]["duration"])
+        slots.append({**b, "depart_in": dep, "label": t0.strftime("%I:%M %p").lstrip("0"), "hour": t0.hour,
+                      "arrive": arrive.strftime("%I:%M %p").lstrip("0"), "level": level,
+                      "why_text": [SAFETY_LABELS.get(w, w) for w in b["why"][:2]]})
+    if not slots:
+        return None
+    awake = [x for x in slots if 5 <= x["hour"] < 22] or slots
+    c = _narrow(_narrow(awake, lambda x: x["avoid_km"], tol), lambda x: x["caution_km"], tol)
+    best = min(c, key=lambda x: (x["pm25"] if x["pm25"] is not None else 1e9, x["depart_in"]))
+    now = slots[0]
+    # leaving now is as good unless the best time is meaningfully safer or cleaner
+    same = now is best or (now["avoid_km"] - best["avoid_km"] < tol and now["caution_km"] - best["caution_km"] < tol
+                           and (now["pm25"] is None or best["pm25"] is None or now["pm25"] - best["pm25"] < PM_WAIT_TOL))
+    def desc(x):
+        if x["level"] == "safe":
+            return "safe all the way" + (f" (PM2.5 about {x['pm25']} µg/m³)" if x["pm25"] is not None else "")
+        bad = x["avoid_km"] if x["level"] == "avoid" else x["caution_km"]
+        return (f"{bad} km {'to avoid' if x['level'] == 'avoid' else 'needing caution'}"
+                + (f" ({', '.join(x['why_text']).lower()})" if x["why_text"] else ""))
+    if same:
+        text = f"Now is a good time to leave: {desc(now)}. Waiting in the next 12 hours won't make the trip safer."
+    else:
+        text = (f"Best time to leave: {best['label']} (arrive about {best['arrive']}): {desc(best)}. "
+                f"Leaving now: {desc(now)}.")
+    return {"slots": slots, "best": best, "now": now, "now_is_best": same, "text": text, "step_min": step_min}
+
+
 def route_impact(origin: tuple, dest: tuple, mode: str, sensitivity: dict,
                  skin_med: float, depart_in_min: int = 0, extra_feats: list | None = None,
                  stations: list | None = None) -> dict:
@@ -423,6 +511,7 @@ def route_impact(origin: tuple, dest: tuple, mode: str, sensitivity: dict,
             "depart_local": depart_local.strftime("%I:%M %p").lstrip("0"),
             "depart_in_min": depart_in_min, "routes": out, "recommendation": rec,
             "time_machine": departure_sweep(routes, prepared, now_local, mode, sensitivity) if out else None,
+            "best_time": best_times(routes, prepared, now_local, mode) if out else None,
             "street_level": street_status,
             "updated_utc": datetime.fromtimestamp(fetched, timezone.utc).isoformat(timespec="seconds"),
             "note": ("Values are the outdoor conditions along the road; inside a vehicle depends on "
@@ -539,6 +628,8 @@ SAFETY_RULES = [
      lambda v: v >= 39, lambda v: v >= 62,
      "Strong wind (39 km/h or more, Beaufort 6+)", "Gale (62 km/h or more, Beaufort 8+)", False),
 ]
+SAFETY_LABELS.update({r[0]: r[1] for r in SAFETY_RULES})
+SAFETY_LABELS.update({"station": "Measured unhealthy air", "hot": "Pollution hot spot"})
 LEVEL_ORDER = {"safe": 0, "caution": 1, "avoid": 2}
 STATION_KM = 3.0          # a monitoring station counts for a stretch if it is this close
 

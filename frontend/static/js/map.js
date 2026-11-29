@@ -221,9 +221,9 @@ function drawLegend() {
     (layerOn.area && metric === "safety" ? `<div class="muted">Heatmap shows PM2.5 (Good &lt;30 · Satisfactory &lt;60 · Moderate &lt;90 · Poor &lt;120).</div>` : "");
   const pts = routeData ? "route analysed point by point with the forecast for the time you pass"
     : areaMeta && layerOn.area ? `${areaMeta.cells.length} live data points ≈ ${areaMeta.cell_km} km apart — search a destination to analyse your route` : "";
-  $("grid-note").innerHTML = `<span class="src-line">🕒 Updated ${esc(dataAge() || "—")} · ${pts}${!routeData && areaMeta ? ` · conditions at ${esc(areaMeta.time)}` : ""}
-    <button class="link-btn" onclick="openDataInfo()">ℹ️ Data sources &amp; accuracy</button>
-    <button class="link-btn" onclick="openHistory(lmap.getCenter().lat, lmap.getCenter().lng)">📈 Trends here</button></span>` +
+  $("grid-note").innerHTML = `<span class="src-line">Updated ${esc(dataAge() || "—")} · ${pts}${!routeData && areaMeta ? ` · conditions at ${esc(areaMeta.time)}` : ""}
+    <button class="link-btn" onclick="openDataInfo()">Data sources &amp; accuracy</button>
+    <button class="link-btn" onclick="openHistory(lmap.getCenter().lat, lmap.getCenter().lng)">Past trends here</button></span>` +
     (stationNote ? `<div>${esc(stationNote)}</div>` : "");
 }
 document.querySelectorAll("[data-metric]").forEach(ch => ch.addEventListener("click", () => {
@@ -269,7 +269,7 @@ function toggleOpts() {
 }
 function toggleBigMap() {
   document.body.classList.toggle("bigmap");
-  $("map-fs").textContent = document.body.classList.contains("bigmap") ? "⤡" : "⤢";
+  $("map-fs").title = document.body.classList.contains("bigmap") ? "Exit full screen (Esc)" : "Full-screen map";
   setTimeout(() => lmap && lmap.invalidateSize(), 80);
 }
 document.addEventListener("keydown", ev => { if (ev.key === "Escape" && document.body.classList.contains("bigmap")) toggleBigMap(); });
@@ -332,7 +332,7 @@ async function loadStations(b) {
     const d = await GET(`/api/stations?s=${b.getSouth()}&w=${b.getWest()}&n=${b.getNorth()}&e=${b.getEast()}`);
     stationLayer.clearLayers();
     stationInfo = d;
-    stationNote = d.available ? (d.stations.length ? "📡 = measured at a monitoring station." : "No monitoring stations in this area.") : "📡 " + d.note;
+    stationNote = d.available ? (d.stations.length ? "Station markers show measured readings." : "No monitoring stations in this area.") : d.note;
     const usCol = v => v <= 50 ? "#2E9E5B" : v <= 100 ? "#E3A21A" : v <= 150 ? "#F97316" : v <= 200 ? "#C94B2F" : v <= 300 ? "#7B3FA0" : "#7A1F12";
     d.stations.forEach(s => L.marker([s.lat, s.lon], { zIndexOffset: 700, icon: L.divIcon({ className: "", iconSize: [40, 22], iconAnchor: [20, 11],
         html: `<div class="stpin" style="background:${usCol(s.aqi)};">📡 ${s.aqi}</div>` }) })
@@ -533,14 +533,14 @@ function drawRoutes(fit) {
   renderProfile(sel, sc);
   renderVerdictBar(sel);
   renderCards(sel);
-  renderTimeMachine(d);
+  $("time-machine").innerHTML = "";
   renderGroupNote(d);
   setCursor(Math.min(cursorIdx, sel.segments.length - 1), false, true);
   const street = { ready: "Street-level details from OpenStreetMap are included.",
     loading: "⏳ Loading street-level details along this route (first time can take 1–2 minutes)… the map updates by itself.",
     error: "⚠️ The OpenStreetMap server is busy, so places along the route (signals, markets, parks…) couldn't be loaded. Route colours still use live weather and air data.",
     too_large: "Route too long for street-level details." }[d.street_level] || "";
-  $("route-note").textContent = `${d.mode_label}, leaving ${d.depart_local}. ${d.note} ${street} ${d.resolution_note} ${d.stations ? "📡 " + d.stations.note : ""}`;
+  $("route-note").textContent = `${d.mode_label}, leaving ${d.depart_local}. ${d.note} ${street} ${d.resolution_note} ${d.stations ? d.stations.note : ""}`;
   if (d.street_level === "error") {
     const b = document.createElement("button");
     b.className = "btn ghost"; b.style.marginTop = "6px"; b.style.display = "block";
@@ -694,19 +694,19 @@ function renderCards(sel) {
   // [label, value per route, smallest difference that matters, formatter]
   const kmTol = Math.max(0.5, 0.1 * Math.min(...R.map(r => r.distance_km)));
   const rows = [
-    ["🛡️ Verdict", R.map(r => LEVEL_ORDER_N[r.safety.level]), 1, v => ["✅ Safe", "⚠️ Caution", "⛔ Avoid"][v]],
-    ["⛔ Km to avoid", R.map(r => r.safety.km.avoid), kmTol, v => `${v} km`],
-    ["⚠️ Km needing caution", R.map(r => r.safety.km.caution), kmTol, v => `${v} km`],
-    ["⏱️ Travel time", R.map(r => r.duration_min), 2, v => fmtDur(v)],
-    ["📏 Distance", R.map(r => r.distance_km), 0.5, v => `${v} km`],
-    ["🌫️ Avg PM2.5", S.map(x => x.pmAvg), 2, v => `${v} µg/m³`],
-    ["📊 Highest AQI", R.map(r => r.weather.aqi && r.weather.aqi[1]), 5, v => `${v}`],
-    ["🌡️ Hottest feels-like", R.map(r => r.weather.feels && r.weather.feels[1]), 1, v => `${v}°C`],
-    ["☔ Max rain chance", R.map(r => r.weather.rain_prob_max), 10, v => `${v}%`],
-    ["☀️ Max UV", R.map(r => r.weather.uv_max), 1, v => `${v}`],
-    ["💨 Max wind", R.map(r => r.weather.wind_max), 5, v => `${v} km/h`],
+    ["Verdict", R.map(r => LEVEL_ORDER_N[r.safety.level]), 1, v => `<span class="lv lv-${["safe", "caution", "avoid"][v]}">${["Safe", "Caution", "Avoid"][v]}</span>`],
+    ["Km to avoid", R.map(r => r.safety.km.avoid), kmTol, v => `${v} km`],
+    ["Km needing caution", R.map(r => r.safety.km.caution), kmTol, v => `${v} km`],
+    ["Travel time", R.map(r => r.duration_min), 2, v => fmtDur(v)],
+    ["Distance", R.map(r => r.distance_km), 0.5, v => `${v} km`],
+    ["Avg PM2.5", S.map(x => x.pmAvg), 2, v => `${v} µg/m³`],
+    ["Highest AQI", R.map(r => r.weather.aqi && r.weather.aqi[1]), 5, v => `${v}`],
+    ["Hottest feels-like", R.map(r => r.weather.feels && r.weather.feels[1]), 1, v => `${v}°C`],
+    ["Max rain chance", R.map(r => r.weather.rain_prob_max), 10, v => `${v}%`],
+    ["Max UV", R.map(r => r.weather.uv_max), 1, v => `${v}`],
+    ["Max wind", R.map(r => r.weather.wind_max), 5, v => `${v} km/h`],
 
-    ...(R[0].receipt.outdoors ? [["🫁 PM2.5 breathed", R.map(r => r.receipt.pm25_ug), Math.max(5, 0.1 * Math.min(...R.map(r => r.receipt.pm25_ug || 0))), v => `${v} µg`]] : []),
+    ...(R[0].receipt.outdoors ? [["PM2.5 breathed", R.map(r => r.receipt.pm25_ug), Math.max(5, 0.1 * Math.min(...R.map(r => r.receipt.pm25_ug || 0))), v => `${v} µg`]] : []),
   ];
   // Mark the best value only when it is meaningfully better than at least one other route.
   const bestSet = (vals, tol) => { const ok = vals.filter(v => v != null); if (R.length < 2 || ok.length < 2) return () => false;
@@ -715,9 +715,10 @@ function renderCards(sel) {
   const analysis = `
     <div class="stitle" style="margin-top:1rem;">Route Safety Analysis</div>
     <div class="card safety v-${sf.level}">
-      ${d.recommendation ? `<div class="rec">⭐ ${esc(d.recommendation.text)}</div>` : ""}
-      <div class="verdict"><span class="vic">${SAFE_IC[sf.level]}</span><div><b>Route ${selRoute + 1}: ${esc(sf.headline)}</b>
+      ${d.recommendation ? `<div class="rec">${esc(d.recommendation.text)}</div>` : ""}
+      <div class="verdict"><span class="vic lv-${sf.level}"><svg class="ic"><use href="#i-shield"/></svg></span><div><b>Route ${selRoute + 1}: ${esc(sf.headline)}</b>
         <div class="muted">${sel.distance_km} km · ${fmtDur(sel.duration_min)} · leaving ${esc(d.depart_local)}</div></div></div>
+      <div id="best-time"></div>
       <div class="lvlstrip big">${sel.sections.map(x => `<i style="width:${(x.km / tot * 100).toFixed(2)}%;background:${LEVELS[SAFE_LVL[x.level]].c};" title="${x.from_km}–${x.to_km} km ${x.level}"></i>`).join("")}</div>
       <div class="muted" style="margin:2px 0 8px;">
         <span style="color:${LEVELS.low.c};">■</span> Safe ${sf.km.safe} km (${sf.share.safe}%) ·
@@ -732,7 +733,7 @@ function renderCards(sel) {
         <span class="sec-km">${x.from_km}–${x.to_km} km</span><span class="muted">${esc(x.time)}</span>
         <span class="sec-r">${x.reasons.length ? x.reasons.map(y => `${esc(y.text.split(" — ")[0].split(" (")[0])} <b>${esc(y.value)}</b>`).join(" · ")
           : `AQI ${rangeTxt(x.values.aqi, "")} · feels ${rangeTxt(x.values.feels, "°")} · rain ${rangeTxt(x.values.rain_prob, "%")}`}</span></div>`).join("")}</div>
-      <div style="margin-top:8px;">${typeof savedView !== "undefined" && savedView ? "" : `<button class="btn ghost" onclick="saveTrip()">💾 Save for offline</button>`}</div>
+      <div style="margin-top:8px;">${typeof savedView !== "undefined" && savedView ? "" : `<button class="btn ghost" onclick="saveTrip()">Save for offline</button>`}</div>
       <div class="muted" style="margin-top:6px;">Rated with official limits only (CPCB NAQI, India NAAQS, NOAA heat index, WHO UV, rain intensity, WMO storm codes, Beaufort wind),
         using the live forecast for the time you reach each point. <button class="link-btn" onclick="openDataInfo()">Data sources</button></div>
     </div>`;
@@ -743,7 +744,7 @@ function renderCards(sel) {
       ${R.length < 2 ? `<div class="muted" style="margin-bottom:6px;">Only one real route was found for this trip, so there's nothing to compare.</div>` : ""}
       <table class="cmp">
         <thead><tr><th></th>${R.map((r, i) => `<th class="${i === selRoute ? "sel" : ""}" data-ri="${i}">
-          Route ${i + 1}<div>${r.recommended ? "⭐ Recommended" : ""}${r.recommended && r.fastest ? "<br>" : ""}${r.fastest ? "⚡ Fastest" : ""}</div>
+          Route ${i + 1}<div>${r.recommended ? "Recommended" : ""}${r.recommended && r.fastest ? "<br>" : ""}${r.fastest ? "Fastest" : ""}</div>
           <div class="lvlstrip">${S[i].st.map(x => `<i style="width:${((x.to - x.from) / (r.distance_km || 1) * 100).toFixed(2)}%;background:${LEVELS[x.lvl].c};"></i>`).join("")}</div>
           ${i === selRoute ? `<span class="badge bs">On map</span>` : `<span class="badge bw">Show</span>`}</th>`).join("")}</tr></thead>
         <tbody>${rows.map(([lab, vals, tol, f], k) => { const isBest = bestSet(vals, tol);
@@ -777,6 +778,7 @@ function renderCards(sel) {
   const rp = box.querySelector("[data-report]");
   if (rp) rp.onclick = () => openPlacesReport(sel);
   if (typeof routeFires === "function") routeFires(sel);
+  renderBestTime(d.best_time);
 }
 
 // ── DATA SOURCES & ACCURACY ─────────────────────────────
@@ -880,4 +882,37 @@ document.querySelectorAll("#side-tabs .stab").forEach(b => b.addEventListener("c
 function mapIntoView() {
   const r = $("lmap").getBoundingClientRect();
   if (r.top < 0 || r.bottom > innerHeight) $("lmap").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+// ── BEST TIME TO LEAVE ──────────────────────────────────
+// Every departure in the next 12 hours, rated like the route analysis (official limits, forecast for the
+// time you pass each stretch). Bar colour = rating; tap a bar to plan for that time.
+function renderBestTime(bt) {
+  const box = $("best-time");
+  if (!box) return;
+  if (!bt || !bt.slots || !bt.slots.length) { box.innerHTML = ""; return; }
+  const dist = routeData.routes[0].distance_km || 1, cur = +$("depart").value;
+  const col = { safe: "var(--safe)", caution: "var(--caution)", avoid: "var(--avoid)" };
+  const pms = bt.slots.map(x => x.pm25).filter(v => v != null), lo = Math.min(...pms), hi = Math.max(...pms);
+  const h = x => {
+    const bad = (x.avoid_km * 2 + x.caution_km) / dist;                       // share of the trip with problems
+    const air = hi > lo && x.pm25 != null ? (x.pm25 - lo) / (hi - lo) : 0;    // relative PM2.5 within the window
+    return Math.round(28 + Math.min(1, bad) * 60 + air * 12);
+  };
+  const tip = x => `${x.label}: ${x.level === "safe" ? "Safe" : x.level === "caution" ? "Caution" : "Avoid"}` +
+    (x.avoid_km ? ` · ${x.avoid_km} km to avoid` : "") + (x.caution_km ? ` · ${x.caution_km} km caution` : "") +
+    (x.pm25 != null ? ` · PM2.5 ${x.pm25}` : "") + (x.why_text.length ? ` · ${x.why_text.join(", ")}` : "") + ` · arrive ${x.arrive}`;
+  const mid = bt.slots[Math.floor(bt.slots.length / 2)], last = bt.slots[bt.slots.length - 1];
+  const pickAt = bt.now_is_best ? bt.slots[0].depart_in : bt.best.depart_in;      // the time we actually suggest
+  box.innerHTML = `<div class="btime">
+    <div class="btime-h"><svg class="ic"><use href="#i-clock"/></svg>Best time to leave</div>
+    <div class="btime-t">${esc(bt.text)}</div>
+    <div class="btime-strip" role="list">${bt.slots.map(x => `<button role="listitem" title="${esc(tip(x))}" aria-label="${esc(tip(x))}"
+      class="${x.depart_in === pickAt ? "best" : ""} ${x.depart_in === cur ? "cur" : ""}"
+      style="height:${h(x)}%;background:${col[x.level]};" data-bt="${x.depart_in}" data-lbl="${esc(x.label)}"></button>`).join("")}</div>
+    <div class="btime-axis"><span>Now</span><span>${esc(mid.label)}</span><span>${esc(last.label)}</span></div>
+    ${!bt.now_is_best && bt.best.depart_in !== cur ? `<button class="btn" data-bt="${bt.best.depart_in}" data-lbl="${esc(bt.best.label)}">Plan for ${esc(bt.best.label)}</button>` : ""}
+    <div class="btime-foot">Each bar is a departure time (every 30 min, next 12 h), rated with the same official limits. Taller = more of the trip needs care or the air is dirtier. Tap a bar to plan for that time.</div>
+  </div>`;
+  box.querySelectorAll("[data-bt]").forEach(b => b.addEventListener("click", () => setDepart(+b.dataset.bt, b.dataset.lbl)));
 }

@@ -130,6 +130,13 @@ with the live forecast for the time you reach each point.
   with the weather at each time.
 - **👪 Family mode, 🔊 voice guide** (English, Hindi, Tamil, with on-screen captions), **🧭 live GPS guidance**.
 
+## Best time to leave ⏱
+
+In the **Analysis** tab, every departure time in the next 12 hours (every 30 min) is rated with the same official
+limits as the route itself, using the forecast for when you'd pass each stretch. The app suggests the time with the least
+distance to avoid, then the least needing caution, then the cleanest air. It says "now is a good time" unless waiting is
+meaningfully better (a different rating, or at least 5 µg/m³ less PM2.5). Tap any bar to plan for that time.
+
 ## Rain radar 🌧️ and fires 🔥
 
 In **🗂️ Layers** on the map:

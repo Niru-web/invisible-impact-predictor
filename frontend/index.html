@@ -10,42 +10,71 @@
 <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml"/>
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png"/>
 <script>try{if(localStorage.getItem("iip_theme")==="dark"||(!localStorage.getItem("iip_theme")&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark");}catch(e){}</script>
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700&family=Space+Grotesk:wght@300;400;500&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
 <link rel="stylesheet" href="/static/css/app.css"/>
+<link rel="stylesheet" href="/static/css/theme.css"/>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 5-14 15-15 0 10-6 15-14 15"/><path d="M5 19c3-4 6-7 10-9"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4L3 6.5v13L9 17l6 2.5 6-2.5v-13L15 6.5 9 4z"/><path d="M9 4v13M15 6.5v13"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+    <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="2"/><path d="M10 21l2-6.5 3 3V21M8 12l3.2-4 3.3 1.6 1.7 3.4M11.2 8l-1.5 6.5"/></symbol>
+    <symbol id="i-bike" viewBox="0 0 24 24"><circle cx="6" cy="16.5" r="3.5"/><circle cx="18" cy="16.5" r="3.5"/><path d="M6 16.5l3.5-7h6l2.5 7M9.5 9.5l3 7H6M13.5 6.5h2.5"/></symbol>
+    <symbol id="i-car" viewBox="0 0 24 24"><path d="M4 16.5V12l2-5a2 2 0 0 1 1.9-1.3h8.2A2 2 0 0 1 18 7l2 5v4.5"/><path d="M4 12h16M3.5 16.5h17"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/></symbol>
+    <symbol id="i-train" viewBox="0 0 24 24"><rect x="5.5" y="3" width="13" height="13.5" rx="3"/><path d="M5.5 10h13M9 20.5l1.5-4M15 20.5l-1.5-4"/><circle cx="9" cy="13.3" r=".6"/><circle cx="15" cy="13.3" r=".6"/></symbol>
+    <symbol id="i-plane" viewBox="0 0 24 24"><path d="M12 2.5c.8 0 1.5.9 1.5 2V9l7 4v2l-7-2v4l2 1.5V20L12 19l-3.5 1v-1.5l2-1.5v-4l-7 2v-2l7-4V4.5c0-1.1.7-2 1.5-2z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+    <symbol id="i-columns" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7M3 20h18"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5 3.5-5 3.5z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  </defs>
+</svg>
 <div class="app">
 
-  <div class="header">
+  <header class="header">
     <div class="header-top">
-      <div class="logo">🌿</div>
+      <div class="logo"><svg class="ic"><use href="#i-leaf"/></svg></div>
       <div>
-        <div class="app-name">Invisible Impact Predictor</div>
-        <div class="tagline">Your personal environmental health GPS</div>
+        <div class="app-name">Invisible Impact</div>
+        <div class="tagline">Environmental health along your journey</div>
       </div>
     </div>
     <div class="loc-bar">
-      <div class="loc-dot"></div>
+      <svg class="ic"><use href="#i-pin"/></svg>
       <span class="loc-name" id="loc-name">Salem, Tamil Nadu</span>
-      <button class="loc-btn" onclick="useMyLocation()" title="Use my location">📍</button>
-      <button class="loc-btn" onclick="toggleSearch()" title="Change city">✎</button>
-      <button class="loc-btn theme-btn" id="theme-btn" onclick="toggleTheme()" title="Dark / light mode">🌙</button>
-      <span class="api-pill" id="api-pill">● Connecting...</span>
+      <button class="loc-btn" onclick="toggleSearch()" title="Change place" aria-label="Change place"><svg class="ic"><use href="#i-search"/></svg></button>
+      <button class="loc-btn" onclick="useMyLocation()" title="Use my location" aria-label="Use my location"><svg class="ic"><use href="#i-locate"/></svg></button>
+      <button class="loc-btn theme-btn" id="theme-btn" onclick="toggleTheme()" title="Dark / light mode" aria-label="Dark or light mode"><svg class="ic"><use href="#i-moon"/></svg></button>
+      <span class="api-pill" id="api-pill">Connecting…</span>
     </div>
     <div class="loc-search" id="loc-search">
       <input id="loc-q" type="text" placeholder="Search a city…" onkeydown="if(event.key==='Enter')searchCity()"/>
       <button class="loc-btn" onclick="searchCity()">Search</button>
     </div>
     <div class="loc-results" id="loc-results"></div>
-  </div>
+  </header>
 
-  <div class="nav">
-    <div class="tab active" data-page="dashboard"><span class="tab-icon">📊</span>Dashboard</div>
-    <div class="tab" data-page="predict"><span class="tab-icon">🔮</span>Predict</div>
-    <div class="tab" data-page="map"><span class="tab-icon">🗺️</span>Map</div>
-    <div class="tab" data-page="profile"><span class="tab-icon">👤</span>Profile</div>
-    <div class="tab" data-page="ai"><span class="tab-icon">🤖</span>AI Assist</div>
-  </div>
+  <nav class="nav" aria-label="Sections">
+    <div class="tab active" data-page="dashboard"><svg class="ic"><use href="#i-grid"/></svg><span>Dashboard</span></div>
+    <div class="tab" data-page="predict"><svg class="ic"><use href="#i-trend"/></svg><span>Forecast</span></div>
+    <div class="tab" data-page="map"><svg class="ic"><use href="#i-map"/></svg><span>Route</span></div>
+    <div class="tab" data-page="profile"><svg class="ic"><use href="#i-user"/></svg><span>Profile</span></div>
+    <div class="tab" data-page="ai"><svg class="ic"><use href="#i-chat"/></svg><span>Assistant</span></div>
+  </nav>
 
   <!-- DASHBOARD -->
   <div class="page active" id="page-dashboard">
@@ -115,7 +144,7 @@
       <div class="skel" style="height:16px;margin-bottom:12px;border-radius:4px;"></div>
     </div>
     <div class="al info"><div class="al-icon">ℹ️</div><div><div class="al-title">How the score works</div>
-      <div class="al-desc">Each factor is scored 0–100, then combined using weights from your sensitivity profile. UV, heat and air quality come from live Open-Meteo data; noise and crowd are time-of-day estimates.</div></div></div>
+      <div class="al-desc">Each factor is scored 0–100, then combined using weights from your sensitivity profile. UV, heat, rain, wind and air quality come from live Open-Meteo / CAMS data. Noise and crowding have no public live source, so they are not scored.</div></div></div>
   </div>
 
   <!-- LIVE IMPACT MAP -->
@@ -123,11 +152,11 @@
    <div class="map-main">
     <div class="plan-bar">
       <div class="mode-tabs" id="mode-chips" role="tablist" aria-label="Travel mode">
-        <button class="mtab mchip on" data-mode="foot">🚶<span>Walk</span></button>
-        <button class="mtab mchip" data-mode="bike">🚲<span>Cycle</span></button>
-        <button class="mtab mchip" data-mode="car">🚗<span>Vehicle</span></button>
-        <button class="mtab mchip" data-mode="train">🚆<span>Train</span></button>
-        <button class="mtab mchip" data-mode="flight">✈️<span>Flight</span></button>
+        <button class="mtab mchip on" data-mode="foot"><svg class="ic"><use href="#i-walk"/></svg><span>Walk</span></button>
+        <button class="mtab mchip" data-mode="bike"><svg class="ic"><use href="#i-bike"/></svg><span>Cycle</span></button>
+        <button class="mtab mchip" data-mode="car"><svg class="ic"><use href="#i-car"/></svg><span>Vehicle</span></button>
+        <button class="mtab mchip" data-mode="train"><svg class="ic"><use href="#i-train"/></svg><span>Train</span></button>
+        <button class="mtab mchip" data-mode="flight"><svg class="ic"><use href="#i-plane"/></svg><span>Flight</span></button>
       </div>
       <div class="plan-row">
         <input class="field" id="dest-q" type="text" placeholder="Where to? Search any place" onkeydown="if(event.key==='Enter')searchPlace()" aria-label="Destination"/>
@@ -137,7 +166,7 @@
           <option value="120">In 2 hours</option><option value="180">In 3 hours</option>
           <option value="360">In 6 hours</option><option value="720">In 12 hours</option>
         </select>
-        <button class="btn ghost icon-btn" id="opt-btn" onclick="toggleOpts()" title="More options" aria-expanded="false">⚙️</button>
+        <button class="btn ghost icon-btn" id="opt-btn" onclick="toggleOpts()" title="More options" aria-label="More options" aria-expanded="false"><svg class="ic"><use href="#i-sliders"/></svg></button>
       </div>
       <div class="dest-results" id="dest-results"></div>
       <div class="plan-more" id="plan-more" hidden>
@@ -159,46 +188,47 @@
         <div class="saved-banner" id="saved-banner" hidden></div>
         <div class="risk-bar" id="risk-bar" hidden></div>
       </div>
-      <button class="layers-btn" id="layers-btn" onclick="toggleLayers()" aria-expanded="false">🗂️ Layers</button>
+      <button class="layers-btn" id="layers-btn" onclick="toggleLayers()" aria-expanded="false"><svg class="ic"><use href="#i-layers"/></svg><span>Layers</span></button>
       <div class="layers-panel" id="layers-panel" hidden>
         <div class="lp-h">Colour the map by</div>
         <div class="chips" id="metric-chips">
-          <div class="chip mchip on" data-metric="safety">🛡️ Safety</div>
-          <div class="chip mchip" data-metric="pm25">🌫️ PM2.5</div>
-          <div class="chip mchip" data-metric="score">🎯 Impact</div>
-          <div class="chip mchip" data-metric="feels">🌡️ Feels like</div>
-          <div class="chip mchip" data-metric="rain">☔ Rain</div>
-          <div class="chip mchip" data-metric="uv">☀️ UV</div>
-          <div class="chip mchip" data-metric="wind">💨 Wind</div>
+          <div class="chip mchip on" data-metric="safety">Safety</div>
+          <div class="chip mchip" data-metric="pm25">PM2.5</div>
+          <div class="chip mchip" data-metric="score">Impact score</div>
+          <div class="chip mchip" data-metric="feels">Feels like</div>
+          <div class="chip mchip" data-metric="rain">Rain</div>
+          <div class="chip mchip" data-metric="uv">UV</div>
+          <div class="chip mchip" data-metric="wind">Wind</div>
         </div>
         <div class="lp-h">Layers</div>
         <div class="lp-list">
-          <label class="lp-row" data-tog="area"><input type="checkbox" checked/> 🌈 Heatmap around you <small data-st="area"></small></label>
-          <label class="lp-row" data-tog="wx"><input type="checkbox"/> 🌦️ Weather points <small data-st="wx"></small></label>
-          <label class="lp-row" data-tog="places"><input type="checkbox"/> 📍 Places (OpenStreetMap) <small data-st="places"></small></label>
-          <label class="lp-row" data-tog="stations"><input type="checkbox"/> 📡 Monitoring stations <small data-st="stations"></small></label>
-          <label class="lp-row" data-tog="radar"><input type="checkbox"/> 🌧️ Rain radar (live) <small data-st="radar"></small></label>
-          <label class="lp-row" data-tog="fires"><input type="checkbox"/> 🔥 Fires (NASA satellite, 24 h) <small data-st="fires"></small></label>
+          <label class="lp-row" data-tog="area"><input type="checkbox" checked/> Heatmap around you <small data-st="area"></small></label>
+          <label class="lp-row" data-tog="wx"><input type="checkbox"/> Weather points <small data-st="wx"></small></label>
+          <label class="lp-row" data-tog="places"><input type="checkbox"/> Places (OpenStreetMap) <small data-st="places"></small></label>
+          <label class="lp-row" data-tog="stations"><input type="checkbox"/> Monitoring stations <small data-st="stations"></small></label>
+          <label class="lp-row" data-tog="radar"><input type="checkbox"/> Rain radar (live) <small data-st="radar"></small></label>
+          <label class="lp-row" data-tog="fires"><input type="checkbox"/> Fires (NASA satellite, 24 h) <small data-st="fires"></small></label>
         </div>
       </div>
       <div class="map-legend" id="map-legend"></div>
-      <button class="map-fs" id="map-fs" onclick="toggleBigMap()" title="Bigger map">⤢</button>
+      <button class="map-fs" id="map-fs" onclick="toggleBigMap()" title="Full-screen map" aria-label="Full-screen map"><svg class="ic"><use href="#i-expand"/></svg></button>
     </div>
     <div class="muted" id="grid-note"></div>
    </div>
 
    <div class="map-side">
     <div class="side-empty" id="side-empty">
-      <b>Plan a journey</b>
-      <p class="muted">Pick how you travel, then search a destination. The map shows the route coloured Safe / Caution / Avoid
-        from live weather and air data. For 🚆 Train and ✈️ Flight you get real timetables, stations and airports.</p>
+      <div class="se-title">Plan a journey</div>
+      <p class="muted">Choose how you travel and search for a destination. Each route is rated section by section as
+        <span class="lv lv-safe">Safe</span> <span class="lv lv-caution">Caution</span> <span class="lv lv-avoid">Avoid</span>
+        from the live weather and air-quality forecast for the time you pass. Train and flight show real timetables, stations and airports.</p>
     </div>
     <div id="road-side" hidden>
       <div class="side-tabs" id="side-tabs" role="tablist">
-        <button class="stab on" data-side="analysis">🛡️ Analysis</button>
-        <button class="stab" data-side="compare">⚖️ Compare</button>
-        <button class="stab" data-side="journey">▶️ Journey</button>
-        <button class="stab" data-side="more">⋯ More</button>
+        <button class="stab on" data-side="analysis"><svg class="ic"><use href="#i-shield"/></svg><span>Analysis</span></button>
+        <button class="stab" data-side="compare"><svg class="ic"><use href="#i-columns"/></svg><span>Compare</span></button>
+        <button class="stab" data-side="journey"><svg class="ic"><use href="#i-play"/></svg><span>Journey</span></button>
+        <button class="stab" data-side="more"><svg class="ic"><use href="#i-more"/></svg><span>More</span></button>
       </div>
       <div class="side-pane" data-pane="analysis"><div id="route-cards"></div></div>
       <div class="side-pane" data-pane="compare" hidden><div id="compare-box"></div></div>
