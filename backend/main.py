@@ -332,7 +332,9 @@ def lan_ips() -> list:
 
 @app.get("/api/lan")
 def api_lan(port: int = Query(8000, ge=1, le=65535)):
-    urls = [f"http://{ip}:{port}" for ip in lan_ips()]
+    # Online (e.g. Render sets RENDER_EXTERNAL_URL) the phone link is the public website, not a private IP.
+    public = (os.environ.get("IIP_PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/")
+    urls = [public] if public else [f"http://{ip}:{port}" for ip in lan_ips()]
     qr = None
     if urls:
         try:
@@ -343,6 +345,9 @@ def api_lan(port: int = Query(8000, ge=1, le=65535)):
             qr = buf.getvalue().decode("utf-8")
         except ImportError:
             qr = None
+    if public:
+        return {"urls": urls, "qr_svg": qr, "public": True,
+                "note": "Scan with any phone camera to open the app. It works on mobile data or any Wi-Fi."}
     return {"urls": urls, "qr_svg": qr,
             "note": "Phones must be on the same Wi-Fi, and the server must be started with run.bat "
                     "(it listens on the network). Allow Python through Windows Firewall when asked. "

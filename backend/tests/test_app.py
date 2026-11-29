@@ -720,3 +720,11 @@ def test_best_time_to_leave_uses_official_limits():
     dry = {k: cond(False) for k in ser}
     b = geo.best_times(routes, [[{"frac_start": 0, "frac_end": 1, "series": dry}]], now, "foot")
     assert b["now_is_best"] and b["text"].startswith("Now is a good time")
+
+
+def test_phone_link_uses_public_url_when_deployed(client, monkeypatch):
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://iip-demo.onrender.com/")
+    d = client.get("/api/lan").json()
+    assert d["urls"] == ["https://iip-demo.onrender.com"] and d["public"] and "<svg" in d["qr_svg"]
+    monkeypatch.delenv("RENDER_EXTERNAL_URL")
+    assert not client.get("/api/lan").json().get("public")

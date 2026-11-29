@@ -4,13 +4,13 @@
 async function loadPhone() {
   const el = $("phone-card");
   if (!el) return;
-  const here = location.hostname;
-  if (here !== "localhost" && here !== "127.0.0.1") {
-    el.innerHTML = `<div class="muted">You're already using the network address <b>${esc(location.host)}</b>. Share it with anyone on the same Wi-Fi.</div>`;
-    return;
-  }
+  const here = location.hostname, local = here === "localhost" || here === "127.0.0.1";
   try {
     const d = await GET(`/api/lan?port=${location.port || 80}`);
+    if (!local && !d.public) {                // opened from another device on the Wi-Fi
+      el.innerHTML = `<div class="muted">You're already using the network address <b>${esc(location.host)}</b>. Share it with anyone on the same Wi-Fi.</div>`;
+      return;
+    }
     if (!d.urls.length) { el.innerHTML = `<div class="muted">This PC isn't connected to a network.</div>`; return; }
     el.innerHTML = `<div class="phone">
         ${d.qr_svg ? `<div class="qr">${d.qr_svg}</div>` : ""}
