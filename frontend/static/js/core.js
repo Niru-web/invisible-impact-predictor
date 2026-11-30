@@ -155,21 +155,45 @@ async function useMyLocation() {
   } catch (e) { toast(locError(e)); }
   finally { locating = false; if (btn) btn.classList.remove("busy"); }
 }
-// Start from where the person actually is. Browsers never share location silently: the first visit shows the
-// browser's own "Allow location?" prompt; once allowed, later visits update quietly. If they searched a city
-// themselves, that choice is kept and GPS isn't used until they tap the locate button.
+// Start from where the person actually is: at once an approximate city from the connection (no permission
+// needed), then the precise GPS position. Browsers never share GPS silently: until it's allowed, each visit
+// shows the browser's own "Allow location?" prompt; once allowed, later visits update quietly. If they searched
+// a city themselves, that choice is kept and GPS isn't used until they tap the locate button.
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 function setManualLoc(on) { lsSet("iip_loc_manual", on ? "1" : "0"); }
+// Approximate city from the internet connection: needs no permission, so every visitor starts near home.
+// The browser asks the IP service directly (this server never sees or stores it). Replaced by GPS when allowed.
+async function approxPlace() {
+  const tries = [
+    ["https://ipwho.is/", d => d.success && { city: d.city, region: d.region, lat: d.latitude, lon: d.longitude }],
+    ["https://ipapi.co/json/", d => !d.error && { city: d.city, region: d.region, lat: d.latitude, lon: d.longitude }],
+  ];
+  for (const [url, pick] of tries) {
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000);
+      const d = pick(await (await fetch(url, { signal: ctl.signal })).json()); clearTimeout(t);
+      if (d && isFinite(d.lat) && isFinite(d.lon)) return {
+        name: "📍 " + [d.city, d.region].filter(Boolean).join(", ") + " (approx.)",
+        lat: +(+d.lat).toFixed(4), lon: +(+d.lon).toFixed(4), approx: true };
+    } catch {}
+  }
+  return null;
+}
+let gpsFixed = false;
 async function autoLocate() {
-  if (!navigator.geolocation || !window.isSecureContext || lsGet("iip_loc_manual") === "1") return;
+  if (lsGet("iip_loc_manual") === "1") return;              // they picked a city themselves: keep it
+  if (!isHere(loc.name) || loc.approx) {                      // no precise position yet: show the approximate one now
+    approxPlace().then(p => { if (p && !gpsFixed && lsGet("iip_loc_manual") !== "1"
+      && (loc.name !== p.name || distM([loc.lat, loc.lon], [p.lat, p.lon]) > 1000)) applyLoc(p); });
+  }
+  if (!navigator.geolocation || !window.isSecureContext) return;
   let state = "prompt";
   try { state = (await navigator.permissions.query({ name: "geolocation" })).state; } catch {}
-  if (state === "denied") return;
-  if (state === "prompt" && lsGet("iip_geo_asked")) return;       // asked once already: don't nag
-  lsSet("iip_geo_asked", "1");
-  getPosition().then(async p => {
+  if (state === "denied") return;                             // blocked: the approximate location stays
+  getPosition().then(async p => {                             // allowed (or the browser asks now)
+    gpsFixed = true;
     const moved = distM([loc.lat, loc.lon], [p.coords.latitude, p.coords.longitude]) > 1000;
-    if (moved || !isHere(loc.name)) { applyLoc(await placeHere(p)); if (state === "prompt") toast("Using your current location"); }
+    if (moved || !isHere(loc.name) || loc.approx) { applyLoc(await placeHere(p)); if (state === "prompt") toast("Using your current location"); }
   }).catch(() => {});
 }
