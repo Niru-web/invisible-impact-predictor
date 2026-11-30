@@ -194,6 +194,15 @@ def api_geocode(q: str = Query(..., min_length=2, max_length=80)):
         raise HTTPException(status_code=503, detail="Location search unavailable")
 
 
+@app.get("/api/where")
+def api_where(lat: float = Query(..., ge=-90, le=90), lon: float = Query(..., ge=-180, le=180)):
+    """Area name for the user's GPS position (so the header shows where they are, not just "My location")."""
+    try:
+        return {"name": geo.place_name(lat, lon)}
+    except Exception:
+        return {"name": None}
+
+
 @app.get("/api/environment")
 def api_environment(lat: Optional[float] = None, lon: Optional[float] = None,
                     location: Optional[str] = None):

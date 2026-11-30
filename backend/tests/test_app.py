@@ -772,3 +772,20 @@ def test_chat_falls_back_when_ai_fails(client, monkeypatch):
     monkeypatch.setattr(llm, "ask", broken)
     d = client.post("/api/ai-chat", json={"message": "uv now?", "lat": 11.66, "lon": 78.15}).json()
     assert d["source"] == "rules" and "AI service didn't answer" in d["response"]
+
+
+def test_where_names_gps_position(client, monkeypatch):
+    import geo
+    monkeypatch.setattr(geo, "_get_json", lambda url, params: {"address": {"suburb": "Hasthampatti", "city": "Salem"}})
+    geo_cache = getattr(geo, "_mem", None)
+    if hasattr(geo_cache, "clear"): geo_cache.clear()
+    r = client.get("/api/where?lat=11.66&lon=78.15")
+    assert r.status_code == 200 and r.json()["name"] == "Hasthampatti, Salem"
+
+
+def test_where_without_network_returns_none(client, monkeypatch):
+    import geo
+    def boom(url, params): raise OSError("offline")
+    monkeypatch.setattr(geo, "_get_json", boom)
+    r = client.get("/api/where?lat=1.234&lon=5.678")
+    assert r.status_code == 200 and r.json()["name"] is None

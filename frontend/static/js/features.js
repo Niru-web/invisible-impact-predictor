@@ -320,6 +320,7 @@ function toggleLive() {
   if (liveWatch != null) return stopLive();
   if (!routeData) return toast("Plan a route first");
   if (!navigator.geolocation) return toast("GPS isn't available on this device");
+  if (!window.isSecureContext) return toast("Live guidance needs the https link.");
   stopPlay(); spoken.clear();
   if (!voiceOn) toggleVoice();
   $("live-btn").textContent = "⏹ Stop live guidance";
@@ -336,7 +337,10 @@ function toggleLive() {
     if (bd > 150) { $("live-note").textContent = `You're about ${Math.round(bd)} m away from the route.`; return; }
     $("live-note").textContent = `📍 Live: ${r.segments[best].km} km along the route.`;
     setCursor(best, true);
-  }, () => { toast("Couldn't get your location"); stopLive(); }, { enableHighAccuracy: true, maximumAge: 5000 });
+  }, e => {                       // keep trying on a weak signal; stop only when location is blocked
+    if (e.code === 1) { toast(locError(e)); stopLive(); }
+    else $("live-note").textContent = "Waiting for a GPS signal… go near a window or outside.";
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
 }
 function stopLive() {
   if (liveWatch != null) navigator.geolocation.clearWatch(liveWatch);

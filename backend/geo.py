@@ -954,3 +954,17 @@ def place_search(q: str, near: tuple | None = None, limit: int = 8) -> list[dict
     worldwide.sort(key=lambda x: -x[1])                   # then the best-known places worldwide
     weak.sort(key=lambda x: x[0]["km"])                   # then other nearby matches
     return [r for r, _ in strong + worldwide + weak][:limit]
+
+
+def place_name(lat: float, lon: float) -> str | None:
+    """Short area name for a point ("Hasthampatti, Salem"), from OpenStreetMap Nominatim. None if unknown."""
+    params = {"format": "json", "lat": round(lat, 3), "lon": round(lon, 3), "zoom": 14,
+              "addressdetails": 1, "accept-language": "en"}
+    key = ("rev", params["lat"], params["lon"])
+    d = _cached(key, lambda: _get_json("https://nominatim.openstreetmap.org/reverse", params)) or {}
+    a = d.get("address") or {}
+    local = next((a[k] for k in ("suburb", "neighbourhood", "village", "town", "hamlet") if a.get(k)), None)
+    city = next((a[k] for k in ("city", "town", "county", "state_district") if a.get(k)), None)
+    parts = [p for p in (local, city) if p]
+    parts = list(dict.fromkeys(parts))
+    return ", ".join(parts) or (d.get("display_name") or "").split(",")[0] or None
