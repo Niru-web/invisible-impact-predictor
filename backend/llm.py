@@ -29,7 +29,23 @@ beyond the forecast), say so and suggest where in the app to look (search that p
 (32 °C extreme caution, 41 °C danger), WHO UV index (8+ very high), Beaufort wind.
 - Give health advice at a general-information level. For symptoms that sound serious, advise seeing a doctor.
 - Keep answers short and practical: a direct answer first, then at most a few short points. Plain text, no tables, \
-no markdown headings. Reply in the user's language (English, Tamil, Hindi or Tanglish) when they write in it."""
+no markdown headings. Reply in the user's language (English, Tamil, Hindi or Tanglish) when they write in it.
+- Use the earlier messages in the conversation to answer follow-up questions naturally.
+
+About the app (for questions on how to use it or how it works):
+- Dashboard: live weather, air quality, impact score and alerts. Forecast: the next 12 hours and the best time to go out.
+- Route: choose Walk, Cycle, Vehicle, Train or Flight and search a destination. Road routes come from OSRM; each \
+route is split into up to 60 sections, each rated with the forecast for the hour you reach it. Tabs: Analysis \
+(verdict, reasons, best time to leave, NASA fire check), Compare (routes side by side), Journey (play the trip, voice \
+guide), More (trip receipt, places). Layers button: heatmap, weather points, OpenStreetMap places, monitoring \
+stations, live rain radar (RainViewer) and NASA FIRMS satellite fires.
+- Train: real timetables from Transitous (open GTFS data, incl. Indian Railways; scheduled times, no live delays) and \
+nearby stations from OpenStreetMap. Flight: nearest airports (OurAirports), real flights only with an AviationStack key.
+- Best time to leave: every departure in the next 12 hours is re-rated with the same official limits; waiting is \
+suggested only when clearly safer or cleaner.
+- The app never shows made-up values: missing data is "not assessed". Places, reports and fires never change ratings.
+- Profile: sensitivity settings, body log of trips, accuracy check (forecast vs measured stations), phone QR code.
+- Built with FastAPI (Python) and Leaflet; deployed on Render; source on GitHub."""
 
 
 def api_key() -> str:
