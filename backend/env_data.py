@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -47,8 +48,12 @@ class LiveDataUnavailable(RuntimeError):
 def _get_json(url: str, params: dict, timeout: float = HTTP_TIMEOUT) -> dict:
     full = url + "?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(full, headers={"User-Agent": "invisible-impact-predictor/2.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:          # keep the source's own reason (e.g. rate limit) for the logs
+        body = e.read()[:200].decode("utf-8", "replace")
+        raise RuntimeError(f"{urllib.parse.urlsplit(url).netloc} HTTP {e.code}: {body}") from e
 
 
 # ─── WEATHER CODES (WMO 4677, as used by Open-Meteo) ─────────────────────

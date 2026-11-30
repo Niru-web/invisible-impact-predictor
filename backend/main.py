@@ -45,7 +45,8 @@ async def live_data_unavailable(request, exc):
     # Never show made-up numbers: if live data can't be fetched, say so.
     return JSONResponse(status_code=503, content={
         "detail": "Live weather and air-quality data are unavailable right now. Check the internet "
-                  "connection and try again — the app doesn't show estimated or simulated values."})
+                  "connection and try again — the app doesn't show estimated or simulated values.",
+        "reason": str(exc)[:300]})
 
 
 @app.middleware("http")
