@@ -1,7 +1,11 @@
 # Invisible Impact Predictor: Project Report Material
 
-Use these sections as a starting point for your report and slides. Replace the example numbers with
-screenshots and values from your own runs.
+Use these sections as a starting point for your report and slides.
+
+- **Live website:** https://invisible-impact-predictor.onrender.com (Render, free plan: open it a few minutes early)
+- **Source code:** https://github.com/Niru-web/invisible-impact-predictor (private)
+- **Architecture page:** `docs/screenshots/6-architecture.png`
+- **Feedback form for testers:** `docs/FEEDBACK_FORM.md`
 
 ---
 
@@ -11,7 +15,8 @@ Invisible Impact Predictor is a web application that analyses the **environmenta
 journey**. For a chosen start and destination it finds real road routes. It rates every section as
 **Safe, Caution or Avoid** using **live** weather and air-quality data and **official health limits**
 (CPCB NAQI, India NAAQS, NOAA heat index, WHO UV index, WMO weather codes, Beaufort wind). It then recommends
-the safer route with clear reasons. The system never shows simulated values. If data is missing it says
+the safer route with clear reasons and the best time to leave. It also offers train and flight options from real
+timetables and airport data, live rain radar and NASA satellite fire alerts. The system never shows simulated values. If data is missing it says
 "not assessed", and an hourly accuracy check compares the forecast with real monitoring-station measurements.
 
 ## 2. Problem statement
@@ -137,7 +142,7 @@ Reported: mean absolute error, bias, % same category, % within ±25 points.
 
 ## 7. Testing
 
-`cd backend && python -m pytest tests`: **52 automated tests**. Network calls are replaced with
+`cd backend && python -m pytest tests`: **53 automated tests**, all passing. Network calls are replaced with
 realistic Open-Meteo / OSRM-shaped responses. Main checks:
 - No simulated data when offline (HTTP 503 with a clear message).
 - Section ratings follow the official limits; missing data is "not assessed".
@@ -145,7 +150,11 @@ realistic Open-Meteo / OSRM-shaped responses. Main checks:
 - Alternative routes reject out-and-back detours.
 - Measured station readings upgrade the rating and are named in the reasons.
 - US EPA AQI conversion matches the published breakpoints.
-- Places and community reports never change the numbers.
+- Places, community reports and satellite fires never change the numbers.
+- Best time to leave suggests waiting only when it is meaningfully safer or cleaner.
+- Train results come only from the timetable; with no timetable, no times are shown.
+- Flights are listed only with a real API key; airports come from the OurAirports file.
+- The phone link shows the public URL when deployed.
 
 ## 8. Results (example run: Salem, 28 Nov 2026, 10:38 PM)
 
@@ -157,8 +166,25 @@ realistic Open-Meteo / OSRM-shaped responses. Main checks:
 Recommendation for Salem → Erode: *"Route 1 is the safer choice: 28.31 km needing caution vs 40.5 km on
 Route 2."*
 
-Add your own screenshots: the dashboard, the coloured route, the Route Safety Analysis panel, the comparison
-table, the history chart and the accuracy check.
+### More results (live run, 30 Nov 2026, deployed site)
+
+| Feature | Result |
+|---|---|
+| Road route Salem → Erode (vehicle) | 2 routes, "Safe to travel"; best time to leave 10:30 AM (PM2.5 30 vs 40 µg/m³ now) |
+| Train Salem → Chennai | 5 real Indian Railways connections (e.g. 76814 → 16160 via Vriddhachalam; 22154 direct) |
+| Flight Salem → Delhi | Nearest airports TRZ → DEL, 1,986 km; Delhi airport rated Avoid (AQI 343 on 29 Nov) |
+| NASA fires | 33 fires in Tamil Nadu / Karnataka in 24 h; 1 within 10 km of the Erode route, not upwind |
+| Rain radar | 13 radar frames, last ~2 hours |
+| Monitoring stations (token set) | 8 live stations in Bengaluru, e.g. BTM AQI 126 |
+
+### Screenshots (`docs/screenshots/`)
+| File | Shows |
+|---|---|
+| `1-dashboard.png` | Live weather, impact score, alerts |
+| `2-route-analysis.png` | Coloured route, verdict, best time to leave, fire check |
+| `3-train.png` | Real train connections with conditions where you board and get off |
+| `4-flight.png` | Airports, distance, conditions at both airports |
+| `6-architecture.png` | System architecture and route-analysis pipeline |
 
 ## 9. Limitations
 1. **Model resolution:** weather ~2–11 km and air quality ~10–45 km grids, so street-level spikes (a traffic
@@ -178,16 +204,18 @@ table, the history chart and the accuracy check.
 
 ---
 
-## 11. Demo script (5 minutes)
-1. **Dashboard:** live weather, air quality, UV, heat index. Point at "Live data" and the source line.
-2. **Map → search a destination** (e.g. Erode, Vehicle). Show the green/amber/red route and the verdict bar.
-3. **Route Safety Analysis:** read the recommendation and two reasons aloud. Tap a "Caution" section to zoom to it.
-4. **Compare Routes:** the table, and why the other route is worse.
-5. **Tap a stretch** to see its real values and source. Open **ℹ️ Data sources & accuracy**.
-6. **📈 Trends here:** the last 30 days of PM2.5 at that point.
-7. **Profile → 📊 Accuracy check** (if the token is set) and **📱 Open on your phone** (scan the QR code).
-8. Close with the "never fake data" rule: switch off the internet, show the honest "Live data unavailable",
-   then open a **💾 Saved trip**, clearly labelled "not live".
+## 11. Demo script (6 minutes)
+1. **Dashboard (30 s):** live weather, air quality, impact score. Point at the green "Live data" badge.
+2. **Route → Vehicle → search Erode (1 min):** the coloured route and the verdict on the map. Read the
+   recommendation aloud.
+3. **Analysis tab (1 min):** "Best time to leave" (tap a bar to re-plan for that time), the Why list,
+   section by section, and the NASA fire check.
+4. **Compare tab (30 s):** the table; green ✓ only where a difference is meaningful.
+5. **Layers (1 min):** switch on Rain radar (animated), Fires, Places and Monitoring stations. Each says what it shows.
+6. **Train → Chennai (45 s):** real trains, the rail line on the map, conditions where you board and get off.
+7. **Flight → Delhi (30 s):** nearest airports and Delhi's air quality at the airport.
+8. **Close (45 s):** Profile → "Open on your phone" QR code for the live site, then the "never fake data" rule:
+   switch off the internet and show the honest "Live data unavailable", then open a Saved trip labelled "not live".
 
 ## 12. Likely viva questions
 **Q: How do you know your data is accurate?**
@@ -213,3 +241,28 @@ where main roads, markets and bus stands are.
 **Q: Why are neighbouring streets the same colour?**
 A: The air-quality model has a grid of about 10–45 km. The app states this resolution instead of inventing
 street-level detail.
+
+**Q: How does "best time to leave" work?**
+A: For every departure in the next 12 hours (every 30 minutes), the app re-rates every route with the same official
+limits, using the forecast for when you'd reach each stretch. It suggests the time with the least distance to avoid,
+then needing caution, then the cleanest air, and says "now is a good time" unless waiting is clearly better.
+
+**Q: Where do the train times come from? Are they real?**
+A: From Transitous, an open journey planner built on GTFS timetable data, which includes Indian Railways. The train
+numbers are real (e.g. 12244, 22154). They are scheduled times without live delays, and the app says so and links to NTES.
+
+**Q: Why don't you show flight times without a key?**
+A: There is no free, key-less source of flight schedules. Rather than guess, the app shows the real airports and
+distance, and lists flights only when an AviationStack key is set.
+
+**Q: Do satellite fires change the safety rating?**
+A: No. NASA FIRMS shows where a hot spot was seen, not how much smoke reaches the road. So fires are shown as context,
+with a warning when a fire is upwind, but the rating uses only measured or forecast values against official limits.
+
+**Q: Why is the nearest monitoring station for Salem in Bengaluru?**
+A: Salem has no station on the WAQI network. The app only links a station to a route section within 3 km, so a distant
+station never changes a rating. The accuracy check compares the forecast at each station's own location.
+
+**Q: How is it deployed?**
+A: One Docker container (FastAPI serves both the API and the web app) on Render. Pushing to GitHub redeploys it.
+Keys are environment variables, never in the code.
