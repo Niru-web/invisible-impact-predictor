@@ -265,7 +265,9 @@ TOKEN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "waqi_toke
 
 
 def waqi_token() -> str:
-    tok = os.environ.get("IIP_WAQI_TOKEN", "").strip()
+    tok = os.environ.get("IIP_WAQI_TOKEN", "").strip().strip('"').strip("'").strip()
+    if "token=" in tok:                       # a whole URL was pasted: keep only the token
+        tok = tok.split("token=", 1)[1].split("&")[0].strip()
     if tok:
         return tok
     try:
@@ -387,8 +389,9 @@ def api_validation_sample(lat: float = Query(..., ge=-90, le=90), lon: float = Q
 def api_stations(s: float, w: float, n: float, e: float):
     try:
         out = fetch_stations(s, w, n, e)
-    except Exception:
-        raise HTTPException(status_code=503, detail="Station data unavailable (check the token in waqi_token.txt)")
+    except Exception as exc:
+        why = str(exc)[:80] if isinstance(exc, ValueError) else type(exc).__name__
+        raise HTTPException(status_code=503, detail=f"Station data unavailable ({why}). Check the aqicn.org token.")
     if out is None:
         return {"available": False, "stations": [], "note": STATIONS_OFF_NOTE}
     return {"available": True, "stations": out,

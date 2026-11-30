@@ -216,7 +216,9 @@ def test_area_grid_uses_live_values_per_cell(client, live):
     assert g["cells"] and "noise" not in str(g)
 
 
-def test_stations_off_without_token(client):
+def test_stations_off_without_token(client, monkeypatch):
+    import main
+    monkeypatch.setattr(main, "waqi_token", lambda: "")      # independent of a local waqi_token.txt
     s = client.get("/api/stations?s=11&w=78&n=12&e=79").json()
     assert s["available"] is False and "aqicn.org" in s["note"]
 
@@ -728,3 +730,11 @@ def test_phone_link_uses_public_url_when_deployed(client, monkeypatch):
     assert d["urls"] == ["https://iip-demo.onrender.com"] and d["public"] and "<svg" in d["qr_svg"]
     monkeypatch.delenv("RENDER_EXTERNAL_URL")
     assert not client.get("/api/lan").json().get("public")
+
+
+def test_token_from_env_is_cleaned(monkeypatch):
+    import main
+    monkeypatch.setenv("IIP_WAQI_TOKEN", ' "https://api.waqi.info/feed/here/?token=abc123" ')
+    assert main.waqi_token() == "abc123"
+    monkeypatch.setenv("IIP_WAQI_TOKEN", "'abc123'\n")
+    assert main.waqi_token() == "abc123"
