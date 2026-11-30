@@ -3,5 +3,6 @@
 backend/data
 backend/waqi_token.txt
 backend/aviationstack_key.txt
+backend/anthropic_key.txt
 backend/tests
 *.zip

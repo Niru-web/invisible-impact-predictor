@@ -130,6 +130,16 @@ with the live forecast for the time you reach each point.
   with the weather at each time.
 - **👪 Family mode, 🔊 voice guide** (English, Hindi, Tamil, with on-screen captions), **🧭 live GPS guidance**.
 
+## AI Assistant 🤖
+
+With an Anthropic API key, the **Assistant** tab answers any question with Claude (`claude-opus-5-5`), given the live
+conditions for your place, the 24-hour forecast, your sensitivity profile and the route on screen, so answers about
+"here and now" use the app's real numbers. Without a key (or if the API is unreachable) it falls back to the built-in
+rule-based assistant and labels the answer as basic.
+
+- Local: paste the key into `backend/anthropic_key.txt` (git-ignored) and run `python -m pip install -r backend/requirements.txt`.
+- Online: add `ANTHROPIC_API_KEY` in Render → Environment.
+
 ## Best time to leave ⏱
 
 In the **Analysis** tab, every departure time in the next 12 hours (every 30 min) is rated with the same official

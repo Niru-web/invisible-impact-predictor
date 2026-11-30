@@ -738,3 +738,37 @@ def test_token_from_env_is_cleaned(monkeypatch):
     assert main.waqi_token() == "abc123"
     monkeypatch.setenv("IIP_WAQI_TOKEN", "'abc123'\n")
     assert main.waqi_token() == "abc123"
+
+
+# ─── AI assistant (Claude) ───────────────────────────────
+import llm
+
+
+def test_chat_without_key_uses_rules_and_says_so(client, monkeypatch):
+    monkeypatch.setattr(llm, "available", lambda: False)
+    d = client.post("/api/ai-chat", json={"message": "what is photosynthesis?", "lat": 11.66, "lon": 78.15}).json()
+    assert d["source"] == "rules" and d["ai"] == "off" and d["response"]
+
+
+def test_chat_with_claude_gets_live_data_history_and_route(client, monkeypatch):
+    seen = {}
+    def fake_ask(message, history, snap, impact, fc, profile, route):
+        seen.update(message=message, history=history, route=route,
+                    live=llm.live_block(snap, impact, fc, profile, route))
+        return "Photosynthesis is how plants turn light into sugar."
+    monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "ask", fake_ask)
+    d = client.post("/api/ai-chat", json={"message": "what is photosynthesis?", "lat": 11.66, "lon": 78.15,
+        "history": [{"role": "user", "text": "hi"}, {"role": "assistant", "text": "Hello!"}],
+        "route": {"destination": "Erode", "verdict": "Safe to travel"}}).json()
+    assert d["source"] == "claude" and d["response"].startswith("Photosynthesis")
+    assert seen["history"][1]["text"] == "Hello!" and seen["route"]["verdict"] == "Safe to travel"
+    assert "LIVE DATA" in seen["live"] and "PM2.5 60.0" in seen["live"] and "Erode" in seen["live"]
+
+
+def test_chat_falls_back_when_ai_fails(client, monkeypatch):
+    def broken(*a, **k): raise ConnectionError("down")
+    monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "ask", broken)
+    d = client.post("/api/ai-chat", json={"message": "uv now?", "lat": 11.66, "lon": 78.15}).json()
+    assert d["source"] == "rules" and "AI service didn't answer" in d["response"]

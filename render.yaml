@@ -10,3 +10,5 @@ services:
         sync: false
       - key: IIP_AVIATIONSTACK_KEY # optional: real flight schedules (aviationstack.com)
         sync: false
+      - key: ANTHROPIC_API_KEY     # optional: AI assistant answers any question (console.anthropic.com)
+        sync: false

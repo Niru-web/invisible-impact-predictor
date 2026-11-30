@@ -20,6 +20,7 @@ import env_data
 import fires
 import db
 import geo
+import llm
 import osm
 import scoring
 import travel
@@ -104,12 +105,19 @@ class CheckIn(BaseModel):
     heart_rate: Optional[int] = Field(None, ge=30, le=220)
 
 
+class ChatTurn(BaseModel):
+    role: str = Field(..., pattern="^(user|assistant)$")
+    text: str = Field(..., max_length=4000)
+
+
 class AIQuery(BaseModel):
-    message: str = Field(..., max_length=500)
+    message: str = Field(..., max_length=1000)
     user_id: str = "default"
     lat: Optional[float] = None
     lon: Optional[float] = None
     location: Optional[str] = None
+    history: list[ChatTurn] = Field(default_factory=list, max_length=20)
+    route: Optional[dict[str, str]] = None        # summary of the route on screen, if any
 
 
 # ─── HELPERS ─────────────────────────────────────────────
@@ -712,5 +720,15 @@ def ai_chat(query: AIQuery):
         raise HTTPException(status_code=400, detail="Message cannot be empty")
     snap, profile, _, impact = _context(query.lat, query.lon, query.location, query.user_id)
     fc = scoring.forecast(snap["hourly"], profile["sensitivity"], 24)
-    return {"response": assistant.reply(query.message, snap, impact, fc),
-            "timestamp": datetime.now().isoformat()}
+    route = {k[:40]: str(v)[:300] for k, v in list((query.route or {}).items())[:12]} or None
+    if llm.available():
+        try:
+            text = llm.ask(query.message, [t.model_dump() for t in query.history], snap, impact, fc, profile, route)
+            return {"response": text, "source": "claude", "timestamp": datetime.now().isoformat()}
+        except Exception as exc:
+            note = (f"\n\n(The AI service didn't answer ({type(exc).__name__}), so this is the basic "
+                    "built-in answer from live data.)")
+            return {"response": assistant.reply(query.message, snap, impact, fc) + note, "source": "rules",
+                    "timestamp": datetime.now().isoformat()}
+    return {"response": assistant.reply(query.message, snap, impact, fc), "source": "rules",
+            "ai": "off", "timestamp": datetime.now().isoformat()}

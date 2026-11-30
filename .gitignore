@@ -4,3 +4,5 @@ backend/data/
 backend/waqi_token.txt
 *.zip
 backend/aviationstack_key.txt
+
+backend/anthropic_key.txt
