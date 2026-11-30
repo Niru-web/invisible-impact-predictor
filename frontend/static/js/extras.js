@@ -161,3 +161,5 @@ refreshers.profile = () => { _prof(); loadPhone(); loadAccuracy(); };
   if (["foot", "bike", "car", "train", "flight"].includes(m)) { travelMode = m; setChips("mode", m); }
   setDest({ lat: to[0], lon: to[1], name: (p.get("name") || "Destination").slice(0, 60) });
 })();
+
+autoLocate();

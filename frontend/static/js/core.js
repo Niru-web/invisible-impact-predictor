@@ -85,15 +85,37 @@ async function searchCity() {
     d.results.forEach(r => {
       const el = document.createElement("div");
       el.textContent = r.name;
-      el.onclick = () => applyLoc(r);
+      el.onclick = () => { setManualLoc(true); applyLoc(r); };
       box.appendChild(el);
     });
   } catch { toast("Location search unavailable"); }
 }
 function useMyLocation() {
-  if (!navigator.geolocation) return toast("Location not supported in this browser");
+  if (!navigator.geolocation) return toast("Location isn't supported in this browser");
+  if (!window.isSecureContext) return toast("Location needs a secure (https) link. Search your city instead.");
+  setManualLoc(false);
   navigator.geolocation.getCurrentPosition(
     p => applyLoc({ name: "My location", lat: +p.coords.latitude.toFixed(4), lon: +p.coords.longitude.toFixed(4) }),
-    () => toast("Location permission denied"),
+    e => toast(e.code === 1 ? "Location is blocked. Allow it in the browser's site settings (lock icon in the address bar)."
+      : "Couldn't get your location. Try again, or search your city."),
     { timeout: 10000, maximumAge: 600000 });
+}
+// Start from where the person actually is. Browsers never share location silently: the first visit shows the
+// browser's own "Allow location?" prompt; once allowed, later visits update quietly. If they searched a city
+// themselves, that choice is kept and GPS isn't used until they tap the locate button.
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+function setManualLoc(on) { lsSet("iip_loc_manual", on ? "1" : "0"); }
+async function autoLocate() {
+  if (!navigator.geolocation || !window.isSecureContext || lsGet("iip_loc_manual") === "1") return;
+  let state = "prompt";
+  try { state = (await navigator.permissions.query({ name: "geolocation" })).state; } catch {}
+  if (state === "denied") return;
+  if (state === "prompt" && lsGet("iip_geo_asked")) return;       // asked once already: don't nag
+  lsSet("iip_geo_asked", "1");
+  navigator.geolocation.getCurrentPosition(p => {
+    const here = { name: "My location", lat: +p.coords.latitude.toFixed(4), lon: +p.coords.longitude.toFixed(4) };
+    const moved = distM([loc.lat, loc.lon], [here.lat, here.lon]) > 1000;
+    if (moved || loc.name !== "My location") { applyLoc(here); if (state === "prompt") toast("Using your current location"); }
+  }, () => {}, { timeout: 12000, maximumAge: 300000 });
 }
