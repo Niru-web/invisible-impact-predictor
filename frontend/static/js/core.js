@@ -29,8 +29,38 @@ function qs(extra = {}) {
   const p = new URLSearchParams({ lat: loc.lat, lon: loc.lon, location: loc.name, user_id: USER, ...extra });
   return "?" + p.toString();
 }
+// If Open-Meteo rate-limits the shared cloud server, the server answers {fetch: [urls]}: this browser gets
+// those Open-Meteo URLs itself (its own limit), hands the raw data to the server, and the request is retried.
+const CLIENT_ID = (() => {
+  let id = null;
+  try { id = localStorage.getItem("iip_client"); } catch {}
+  if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); try { localStorage.setItem("iip_client", id); } catch {} }
+  return id;
+})();
+const relaying = new Map();            // url -> promise, so parallel requests share one download
+function relayOne(url) {
+  if (!relaying.has(url)) {
+    const p = fetch(url).then(r => r.ok ? r.json() : Promise.reject(new Error("Open-Meteo " + r.status)))
+      .then(data => fetch(API + "/api/relay", { method: "POST", headers: { "Content-Type": "application/json", "X-IIP-Client": CLIENT_ID },
+        body: JSON.stringify([{ url, data }]) }))
+      .finally(() => setTimeout(() => relaying.delete(url), 60000));
+    relaying.set(url, p);
+  }
+  return relaying.get(url);
+}
+async function apiFetch(url, opts = {}) {
+  const o = { ...opts, headers: { ...(opts.headers || {}), "X-IIP-Client": CLIENT_ID } };
+  for (let round = 0; ; round++) {
+    const r = await fetch(url, o);
+    if (r.status !== 503 || round >= 6) return r;
+    let need = null;
+    try { need = (await r.clone().json()).fetch; } catch {}
+    if (!need || !need.length) return r;
+    try { await Promise.all(need.map(relayOne)); } catch { return r; }
+  }
+}
 async function req(ep, opts) {
-  const r = await fetch(API + ep, opts);
+  const r = await apiFetch(API + ep, opts);
   if (!r.ok) {
     let msg = String(r.status);
     try { msg = (await r.json()).detail || msg; } catch {}

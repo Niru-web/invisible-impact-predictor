@@ -193,7 +193,7 @@ async function placeReport(lat, lon) {
   const kind = repKind;
   cancelReport();
   try {
-    const res = await fetch(API + "/api/reports", { method: "POST", headers: { "Content-Type": "application/json" },
+    const res = await apiFetch(API + "/api/reports", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ user_id: USER, kind, lat, lon }) });
     const r = await res.json();
     if (!res.ok) return toast(r.detail || "Couldn't send the report");

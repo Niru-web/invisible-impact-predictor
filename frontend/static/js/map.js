@@ -417,7 +417,7 @@ async function planRoute(isRetry) {
   const p = new URLSearchParams({ from_lat: loc.lat, from_lon: loc.lon, to_lat: dest.lat, to_lon: dest.lon,
     mode: travelMode, depart_in: $("depart").value, user_id: USER, members: family.join(",") });
   try {
-    const r = await fetch(API + "/api/route-impact?" + p);
+    const r = await apiFetch(API + "/api/route-impact?" + p);
     const d = await r.json();
     if (!r.ok) throw new Error(d.detail || r.status);
     const keepSel = isRetry && routeData && routeData.routes.length === d.routes.length;

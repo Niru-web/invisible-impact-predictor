@@ -7,9 +7,9 @@ from __future__ import annotations
 import os
 import sys
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Any, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -47,6 +47,37 @@ async def live_data_unavailable(request, exc):
         "detail": "Live weather and air-quality data are unavailable right now. Check the internet "
                   "connection and try again — the app doesn't show estimated or simulated values.",
         "reason": str(exc)[:300]})
+
+
+@app.middleware("http")
+async def open_meteo_relay(request, call_next):
+    """If Open-Meteo refused this server (shared-IP rate limit), tell the browser which URLs to fetch itself."""
+    cid = request.headers.get("x-iip-client", "")[:64]
+    ctx = {"cid": cid, "need": []} if cid else None
+    token = env_data.relay_ctx.set(ctx)
+    try:
+        response = await call_next(request)
+    finally:
+        env_data.relay_ctx.reset(token)
+    if ctx and ctx["need"] and response.status_code >= 500:
+        return JSONResponse(status_code=503, content={
+            "detail": "Getting live weather through your browser…",
+            "fetch": list(dict.fromkeys(ctx["need"]))[:4]})
+    return response
+
+
+class RelayItem(BaseModel):
+    url: str = Field(..., max_length=8000)
+    data: Any
+
+
+@app.post("/api/relay")
+def api_relay(items: list[RelayItem], request: Request):
+    cid = request.headers.get("x-iip-client", "")[:64]
+    ok = sum(env_data.relay_put(cid, it.url, it.data) for it in items[:4])
+    if not ok:
+        raise HTTPException(status_code=400, detail="Not Open-Meteo data")
+    return {"stored": ok}
 
 
 @app.middleware("http")

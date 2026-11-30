@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+import contextvars
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -45,15 +46,74 @@ class LiveDataUnavailable(RuntimeError):
     """Live weather / air data could not be fetched and no recent copy exists."""
 
 
+# ─── BROWSER RELAY FOR OPEN-METEO ────────────────────────────────────────
+# Open-Meteo's free API limits requests per IP address. A free cloud server shares its IP with many other
+# apps, so the server can hit "Daily API request limit exceeded" (HTTP 429) through no fault of its own.
+# Then the visitor's browser fetches the same Open-Meteo URL itself (its own IP, its own limit; Open-Meteo
+# allows browser requests) and hands the raw response to the server, which does the same calculations.
+# The data is still real Open-Meteo data; nothing is estimated.
+relay_ctx: contextvars.ContextVar = contextvars.ContextVar("relay", default=None)  # {"cid", "need": [...]}
+_relay: dict = {}            # (client id, url) -> (time, data)
+RELAY_TTL = 1800
+RELAY_MAX = 400
+_om_blocked_until = 0.0      # while blocked, don't waste time asking Open-Meteo from the server
+
+
+class NeedBrowserFetch(Exception):
+    """The server can't reach Open-Meteo right now; the browser should fetch this URL."""
+
+
+def is_open_meteo(url: str) -> bool:
+    host = urllib.parse.urlsplit(url).netloc
+    return host == "open-meteo.com" or host.endswith(".open-meteo.com")
+
+
+def _looks_like_open_meteo(data) -> bool:
+    items = data if isinstance(data, list) else [data]
+    return bool(items) and all(isinstance(d, dict) and "latitude" in d and "longitude" in d
+                               and ("hourly" in d or "current" in d or "daily" in d or "results" in d)
+                               for d in items)
+
+
+def relay_put(cid: str, url: str, data) -> bool:
+    if not cid or not is_open_meteo(url) or not _looks_like_open_meteo(data):
+        return False
+    now = time.time()
+    with _lock:
+        for k in [k for k, v in _relay.items() if now - v[0] > RELAY_TTL]:
+            del _relay[k]
+        while len(_relay) >= RELAY_MAX:
+            del _relay[next(iter(_relay))]
+        _relay[(cid, url)] = (now, data)
+    return True
+
+
 def _get_json(url: str, params: dict, timeout: float = HTTP_TIMEOUT) -> dict:
+    global _om_blocked_until
     full = url + "?" + urllib.parse.urlencode(params)
+    ctx = relay_ctx.get()
+    om = is_open_meteo(url)
+    if om and ctx:
+        with _lock:
+            hit = _relay.get((ctx["cid"], full))
+        if hit and time.time() - hit[0] < RELAY_TTL:
+            return hit[1]
+        if time.time() < _om_blocked_until:
+            ctx["need"].append(full)
+            raise NeedBrowserFetch(full)
     req = urllib.request.Request(full, headers={"User-Agent": "invisible-impact-predictor/2.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:          # keep the source's own reason (e.g. rate limit) for the logs
+    except urllib.error.HTTPError as e:
         body = e.read()[:200].decode("utf-8", "replace")
-        raise RuntimeError(f"{urllib.parse.urlsplit(url).netloc} HTTP {e.code}: {body}") from e
+        if om and e.code == 429:
+            _om_blocked_until = time.time() + 3600        # try the server again in an hour
+            if ctx:
+                ctx["need"].append(full)
+                raise NeedBrowserFetch(full) from e
+        # same error type (callers retry on it), with the source's own reason for the logs
+        raise urllib.error.HTTPError(e.url, e.code, f"{e.reason}: {body}", e.headers, None) from e
 
 
 # ─── WEATHER CODES (WMO 4677, as used by Open-Meteo) ─────────────────────

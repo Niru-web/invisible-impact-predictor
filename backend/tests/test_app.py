@@ -57,6 +57,9 @@ def _one(lat, kind, wx, pm_by_lat, off=OFFSET):
                       "precipitation_sum": [0.0] * 4}}
 
 
+REAL_GET_JSON = env_data._get_json
+
+
 def fake_get_json(wx=None, pm_by_lat=False):
     wx = {**WX, **(wx or {})}
 
@@ -789,3 +792,50 @@ def test_where_without_network_returns_none(client, monkeypatch):
     monkeypatch.setattr(geo, "_get_json", boom)
     r = client.get("/api/where?lat=1.234&lon=5.678")
     assert r.status_code == 200 and r.json()["name"] is None
+
+
+
+def _rate_limited(monkeypatch):
+    """Open-Meteo answers 429 to the server (shared-IP daily limit), like on Render."""
+    import io, urllib.error, urllib.request
+    def urlopen(req, timeout=None):
+        raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {},
+                                     io.BytesIO(b'{"reason":"Daily API request limit exceeded"}'))
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(env_data, "_get_json", REAL_GET_JSON)
+    monkeypatch.setattr(geo, "_get_json", REAL_GET_JSON)
+    monkeypatch.setattr(env_data, "_om_blocked_until", 0.0)
+    env_data._relay.clear()
+
+
+def test_rate_limited_server_gets_weather_through_browser(client, monkeypatch):
+    from urllib.parse import parse_qsl, urlsplit
+    _rate_limited(monkeypatch)
+    browser = fake_get_json()                      # what Open-Meteo gives the visitor's browser
+    h = {"X-IIP-Client": "test-browser"}
+    for _ in range(6):                             # the same loop the frontend runs
+        r = client.get("/api/environment?lat=11.66&lon=78.15", headers=h)
+        if r.status_code != 503:
+            break
+        urls = r.json()["fetch"]
+        assert urls and all("open-meteo.com" in u for u in urls)
+        items = []
+        for u in urls:
+            q = dict(parse_qsl(urlsplit(u).query))
+            items.append({"url": u, "data": {"latitude": float(q["latitude"]), "longitude": float(q["longitude"]),
+                                             **browser(u.split("?")[0], q)}})
+        assert client.post("/api/relay", json=items, headers=h).json()["stored"] == len(items)
+    assert r.status_code == 200 and r.json()["temperature"] is not None
+
+
+def test_rate_limited_without_browser_says_unavailable(client, monkeypatch):
+    _rate_limited(monkeypatch)
+    r = client.get("/api/environment?lat=11.66&lon=78.15")
+    assert r.status_code == 503 and "fetch" not in r.json() and "429" in r.json()["reason"]
+
+
+def test_relay_accepts_only_open_meteo_data(client):
+    h = {"X-IIP-Client": "x"}
+    bad = client.post("/api/relay", json=[{"url": "https://evil.example/v1/forecast?latitude=1", "data": {"latitude": 1, "longitude": 1, "hourly": {}}}], headers=h)
+    junk = client.post("/api/relay", json=[{"url": "https://api.open-meteo.com/v1/forecast?x=1", "data": {"hello": 1}}], headers=h)
+    assert bad.status_code == 400 and junk.status_code == 400
