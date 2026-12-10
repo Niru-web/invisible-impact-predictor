@@ -3,6 +3,25 @@
 Your personal environmental-health GPS: live weather and air quality where you are, and **along and
 around any route you plan**, from real forecast sources. It never shows made-up numbers.
 
+![Python](https://img.shields.io/badge/Python-3.9+-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![Leaflet](https://img.shields.io/badge/Leaflet-199900?logo=leaflet&logoColor=white)
+![Tests](https://github.com/Niru-web/invisible-impact-predictor/actions/workflows/tests.yml/badge.svg)
+![License](https://img.shields.io/badge/license-MIT-blue)
+
+| Dashboard | Route safety analysis |
+|---|---|
+| ![Dashboard](docs/screenshots/1-dashboard.png) | ![Route analysis](docs/screenshots/2-route-analysis.png) |
+
+<details>
+<summary>More screenshots</summary>
+
+| Train | Flight | Architecture |
+|---|---|---|
+| ![Train](docs/screenshots/3-train.png) | ![Flight](docs/screenshots/4-flight.png) | ![Architecture](docs/screenshots/6-architecture.png) |
+
+</details>
+
 ## Quick Start
 
 ### Windows
