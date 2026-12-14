@@ -11,6 +11,7 @@ streets therefore often share the same values; the app says so instead of invent
 """
 from __future__ import annotations
 
+import json
 import math
 import threading
 import time
@@ -131,17 +132,42 @@ def impact_grid(lat: float, lon: float, sensitivity: dict, n: int = 5, step_km: 
 
 
 # ─── ROUTES ──────────────────────────────────────────────────────────────
+VALHALLA_URL = "https://valhalla1.openstreetmap.de/route"
+VALHALLA_COSTING = {"routed-foot": "pedestrian", "routed-bike": "bicycle", "routed-car": "auto"}
+
+
 def _osrm(server: str, pts: list, alternatives: bool, timeout: float) -> dict:
     url = (f"https://routing.openstreetmap.de/{server}/route/v1/driving/"
            + ";".join(f"{p[1]:.6f},{p[0]:.6f}" for p in pts))
     params = {"alternatives": "true" if alternatives else "false", "overview": "full", "geometries": "geojson"}
     try:
-        return _get_json(url, params, timeout=timeout)
-    except urllib.error.HTTPError as exc:     # the free router is sometimes briefly busy: try once more
-        if exc.code not in (429, 500, 502, 503, 504):
+        try:
+            return _get_json(url, params, timeout=timeout)
+        except urllib.error.HTTPError as exc:     # the free router is sometimes briefly busy: try once more
+            if exc.code not in (429, 500, 502, 503, 504):
+                raise
+            time.sleep(1.5)
+            return _get_json(url, params, timeout=timeout)
+    except (urllib.error.URLError, OSError) as exc:
+        # routing.openstreetmap.de runs each mode on its own server, and one can be down for days
+        # (e.g. the walking one answering 502). Fall back to FOSSGIS Valhalla on the same OSM data.
+        if isinstance(exc, urllib.error.HTTPError) and exc.code not in (429, 500, 502, 503, 504):
             raise
-        time.sleep(1.5)
-        return _get_json(url, params, timeout=timeout)
+        try:
+            return _valhalla(server, pts, alternatives, timeout)
+        except Exception:
+            raise exc from None
+
+
+def _valhalla(server: str, pts: list, alternatives: bool, timeout: float) -> dict:
+    """Same request on Valhalla, asking for its OSRM-compatible reply so nothing else changes."""
+    locs = [{"lat": p[0], "lon": p[1], "type": "break" if i in (0, len(pts) - 1) else "through"}
+            for i, p in enumerate(pts)]
+    req = {"locations": locs, "costing": VALHALLA_COSTING.get(server, "pedestrian"),
+           "format": "osrm", "shape_format": "geojson"}
+    if alternatives and len(pts) == 2:
+        req["alternates"] = 2
+    return _get_json(VALHALLA_URL, {"json": json.dumps(req, separators=(",", ":"))}, timeout=timeout)
 
 
 def _cells(coords: list, size: float = 0.001) -> list:

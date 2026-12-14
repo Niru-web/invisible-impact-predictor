@@ -839,3 +839,20 @@ def test_relay_accepts_only_open_meteo_data(client):
     bad = client.post("/api/relay", json=[{"url": "https://evil.example/v1/forecast?latitude=1", "data": {"latitude": 1, "longitude": 1, "hourly": {}}}], headers=h)
     junk = client.post("/api/relay", json=[{"url": "https://api.open-meteo.com/v1/forecast?x=1", "data": {"hello": 1}}], headers=h)
     assert bad.status_code == 400 and junk.status_code == 400
+
+
+def test_walking_router_down_falls_back_to_valhalla(monkeypatch):
+    import urllib.error
+    calls = []
+
+    def fake(url, params, timeout=None):
+        calls.append(url)
+        if "routing.openstreetmap.de" in url:
+            raise urllib.error.HTTPError(url, 502, "Bad Gateway", {}, None)
+        assert '"costing":"pedestrian"' in params["json"]
+        return {"code": "Ok", "routes": [{"distance": 1000, "duration": 700}]}
+
+    monkeypatch.setattr(geo, "_get_json", fake)
+    monkeypatch.setattr(geo.time, "sleep", lambda s: None)
+    d = geo._osrm("routed-foot", [(13.08, 80.27), (13.05, 80.28)], True, 5)
+    assert d["code"] == "Ok" and calls[-1] == geo.VALHALLA_URL
